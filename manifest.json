@@ -194,7 +194,8 @@
     "282_scatola_nera.py",
     "283_aggiorna_a_caldo.py",
     "284_impulso_patch_a_caldo.py",
-    "285_allarmi_al_volo.py"
+    "285_allarmi_al_volo.py",
+    "286_server_youtube_aggiornato.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -391,6 +392,7 @@
     "282_scatola_nera.py": "c1f470f345abcb19",
     "283_aggiorna_a_caldo.py": "1d0fba29abf130bd",
     "284_impulso_patch_a_caldo.py": "d81fe569ebaa8f93",
-    "285_allarmi_al_volo.py": "4b735641e6d6d8d9"
+    "285_allarmi_al_volo.py": "4b735641e6d6d8d9",
+    "286_server_youtube_aggiornato.py": "de4a8dd275ab7ac1"
   }
 }
