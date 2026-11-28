@@ -181,7 +181,20 @@
     "261_video_tono_vlc_muto.py",
     "265_engine_micro_buchi.py",
     "266_licenze_sicure.py",
-    "399_prova_approvazione.py"
+    "267_com_sicuro_traccia_crolli.py",
+    "268_registrazione_dal_play_riagganciata.py",
+    "269_fine_brano_vecchio_non_ferma_il_nuovo.py",
+    "270_motore_video_falle.py",
+    "271_testo_motore_falle.py",
+    "272_bass_libera_la_sorgente.py",
+    "273_fili_che_chiamano_la_finestra.py",
+    "279_titolo_del_brano_giusto.py",
+    "280_registrazione_nome_cantante.py",
+    "281_giro_scaletta_riagganciato.py",
+    "282_scatola_nera.py",
+    "283_aggiorna_a_caldo.py",
+    "284_impulso_patch_a_caldo.py",
+    "285_allarmi_al_volo.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -365,6 +378,19 @@
     "261_video_tono_vlc_muto.py": "3e9a90d814ffdb50",
     "265_engine_micro_buchi.py": "f4cedf826054dc97",
     "266_licenze_sicure.py": "f1e4547027615fa9",
-    "399_prova_approvazione.py": "b6074028744bdf42"
+    "267_com_sicuro_traccia_crolli.py": "002f66ffd46b514c",
+    "268_registrazione_dal_play_riagganciata.py": "8468b31175df4d10",
+    "269_fine_brano_vecchio_non_ferma_il_nuovo.py": "6c9b77d762b67c6c",
+    "270_motore_video_falle.py": "de997e678230f9d7",
+    "271_testo_motore_falle.py": "3a082e4e94686ade",
+    "272_bass_libera_la_sorgente.py": "7e321fbbd3eb5d09",
+    "273_fili_che_chiamano_la_finestra.py": "84ff87d9debbd013",
+    "279_titolo_del_brano_giusto.py": "4d038f4a25978a2b",
+    "280_registrazione_nome_cantante.py": "40e659c3d7c98f79",
+    "281_giro_scaletta_riagganciato.py": "6b28bffce49c872f",
+    "282_scatola_nera.py": "c1f470f345abcb19",
+    "283_aggiorna_a_caldo.py": "1d0fba29abf130bd",
+    "284_impulso_patch_a_caldo.py": "d81fe569ebaa8f93",
+    "285_allarmi_al_volo.py": "4b735641e6d6d8d9"
   }
 }
