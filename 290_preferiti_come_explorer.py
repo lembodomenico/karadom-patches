@@ -11,7 +11,7 @@ import threading
 import ctypes
 from ctypes import wintypes
 
-_VER = 1
+_VER = 2
 
 _EXT = {'.mp3', '.mp4', '.avi', '.mkv', '.flv', '.wav', '.flac', '.aac', '.ogg', '.wma', '.m4a', '.webm',
         '.mov', '.wmv', '.mpg', '.mpeg', '.mid', '.midi', '.kar', '.kfn', '.mkf', '.m4v', '.aiff', '.aif',
@@ -891,8 +891,40 @@ def apply():
             _log('non partita: %s' % e)
         return r
 
+    car0 = getattr(C, '_o290_carica', None) or C.carica_brani
+    C._o290_carica = car0
+
+    def carica_brani(self, cartella, forza=False, *a, **k):
+        r = car0(self, cartella, forza, *a, **k)
+        if forza:
+            try:
+                _parti(self)
+                kc = _k(cartella)
+                cache = getattr(self, '_pref_scan_cache', None) or {}
+                giu = [c for c in list(cache) if _k(c) == kc or _sotto(_k(c), kc)]
+                if not giu:
+                    giu = [cartella]
+                    cache[cartella] = []
+                    self._pref_scan_cache = cache
+                threading.Thread(target=lambda: [_albero_cambiato(c) for c in giu],
+                                 daemon=True, name='290-albero').start()
+                _log('aggiorna: rileggo anche le cartelle dell\'albero (%d)' % len(giu))
+            except Exception as e:
+                _log('aggiorna albero: %s' % e)
+        return r
+
     C.popola_albero = popola_albero
+    C.carica_brani = carica_brani
     C._ver290 = _VER
+    try:
+        import gc
+        for o in gc.get_objects():
+            if isinstance(o, C) and getattr(o, 'tree', None) is not None:
+                _parti(o)
+                _log('agganciata a KaraDom gia\' aperto')
+                break
+    except Exception as e:
+        _log('aggancio a caldo: %s' % e)
     _log('preferiti sempre aggiornati (Windows avvisa dei cambi)')
     return True
 
