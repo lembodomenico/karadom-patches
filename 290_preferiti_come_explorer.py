@@ -11,7 +11,7 @@ import threading
 import ctypes
 from ctypes import wintypes
 
-_VER = 5
+_VER = 6
 
 _EXT = {'.mp3', '.mp4', '.avi', '.mkv', '.flv', '.wav', '.flac', '.aac', '.ogg', '.wma', '.m4a', '.webm',
         '.mov', '.wmv', '.mpg', '.mpeg', '.mid', '.midi', '.kar', '.kfn', '.mkf', '.m4v', '.aiff', '.aif',
@@ -112,6 +112,33 @@ def _aspetta_silenzio():
 _resp = {'n': 0, 't': 0.0, 's': 0.0}
 
 
+_partenza = time.time()
+
+
+def _cpu_processo():
+    try:
+        class FT(ctypes.Structure):
+            _fields_ = [('lo', wintypes.DWORD), ('hi', wintypes.DWORD)]
+        a, b, k, u = FT(), FT(), FT(), FT()
+        h = ctypes.windll.kernel32.GetCurrentProcess()
+        ctypes.windll.kernel32.GetProcessTimes(h, ctypes.byref(a), ctypes.byref(b), ctypes.byref(k), ctypes.byref(u))
+        return ((k.hi << 32 | k.lo) + (u.hi << 32 | u.lo)) / 1e7
+    except Exception:
+        return None
+
+
+def _aspetta_avvio():
+    while time.time() - _partenza < 60:
+        time.sleep(2)
+    for _ in range(60):
+        c0, t0 = _cpu_processo(), time.time()
+        time.sleep(3)
+        c1 = _cpu_processo()
+        if c0 is None or c1 is None or (c1 - c0) / (time.time() - t0) < 0.25:
+            break
+    _aspetta_silenzio()
+
+
 def _respira_ora():
     _resp['n'] = 199
     _respira()
@@ -124,8 +151,8 @@ def _respira():
     ora = time.perf_counter()
     if not _resp['t']:
         _resp['t'] = ora
-    if ora - _resp['t'] >= 0.015:
-        time.sleep(0.015)
+    if ora - _resp['t'] >= 0.010:
+        time.sleep(0.025)
         _resp['t'] = time.perf_counter()
         if ora - _resp['s'] > 1.0:
             _resp['s'] = ora
@@ -1099,7 +1126,7 @@ def _motore():
         _log('guardiani non partiti: %s' % e)
 
     def recupera():
-        time.sleep(15)
+        _aspetta_avvio()
         for k in list(_guardiani):
             _ripassa_sotto(k)
         _sveglia.set()
