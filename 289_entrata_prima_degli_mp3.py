@@ -1,6 +1,6 @@
 # 289 - Entrata KaraDom (animazione + suono) prima di ogni MP3
 
-_VER = 8
+_VER = 9
 A_CALDO = True
 
 # [29-11-2026] Utente: "l'intro che abbiamo messo nelle demo per YouTube si puo' mettere anche sugli mp3?" -> opzione 3:
@@ -22,6 +22,8 @@ A_CALDO = True
 # v8 [30-11] utente: "fallo finire dove si trova durante la riproduzione" -> il logo dell'entrata viaggia fino al punto e
 # alla misura ESATTI del logo piccolo di KaraDom (alto a destra: 98%/2% della zona, largo come logo_photo_small) e negli
 # ultimi istanti si dissolve nell'immagine vera di KaraDom (img/logo_stage.png): al via del brano nessuno scatto.
+# v9 [30-11] utente: "PER OGNI BRANO" -> non solo .mp3: anche MIDI/KAR, video, YouTube e basi online (registro: MIDI
+# Baglioni e base YouTube partite senza entrata). Fuori restano sottofondo, ripresa dalla pausa, brano gia' in corso.
 # Spegnibile: entrata_mp3=0 (patch_289=0 toglie la patch).
 
 import os
@@ -50,8 +52,8 @@ def _spenta():
 def _vuole_entrata(s):
     if _cfg('entrata_mp3', '1') in ('0', 'no', 'off') or not os.path.exists(_FILE):
         return False
-    f = str(getattr(s, 'current_file', '') or '')
-    if not f.lower().endswith('.mp3'):
+    f = str(getattr(s, '_original_file', None) or getattr(s, 'current_file', '') or '')
+    if not f:
         return False
     if getattr(s, 'is_paused', False) or getattr(s, 'is_playing', False):
         return False
@@ -385,5 +387,5 @@ def apply():
     C.play = play
     C.stop = stop
     C.load_file = load_file
-    print('[289] entrata prima degli mp3 pronta' + ('' if os.path.exists(_FILE) else ' (manca %s: spenta)' % _FILE))
+    print('[289] entrata prima di ogni brano pronta (v%d)' % _VER + ('' if os.path.exists(_FILE) else ' (manca %s: spenta)' % _FILE))
     return True
