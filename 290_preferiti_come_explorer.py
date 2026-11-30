@@ -11,7 +11,7 @@ import threading
 import ctypes
 from ctypes import wintypes
 
-_VER = 3
+_VER = 5
 
 _EXT = {'.mp3', '.mp4', '.avi', '.mkv', '.flv', '.wav', '.flac', '.aac', '.ogg', '.wma', '.m4a', '.webm',
         '.mov', '.wmv', '.mpg', '.mpeg', '.mid', '.midi', '.kar', '.kfn', '.mkf', '.m4v', '.aiff', '.aif',
@@ -109,15 +109,28 @@ def _aspetta_silenzio():
         time.sleep(1.0)
 
 
-_resp = {'n': 0}
+_resp = {'n': 0, 't': 0.0, 's': 0.0}
+
+
+def _respira_ora():
+    _resp['n'] = 199
+    _respira()
 
 
 def _respira():
     _resp['n'] += 1
-    if _resp['n'] % 2000 == 0:
-        time.sleep(0.002)
-        if _suona():
-            _aspetta_silenzio()
+    if _resp['n'] % 200:
+        return
+    ora = time.perf_counter()
+    if not _resp['t']:
+        _resp['t'] = ora
+    if ora - _resp['t'] >= 0.015:
+        time.sleep(0.015)
+        _resp['t'] = time.perf_counter()
+        if ora - _resp['s'] > 1.0:
+            _resp['s'] = ora
+            if _suona():
+                _aspetta_silenzio()
 
 
 _filtro = {'t': 0, 'p': []}
@@ -200,6 +213,88 @@ def _con():
     return c
 
 
+def _nome(k):
+    return k.rsplit(_SEP, 1)[-1]
+
+
+def _file_nomi():
+    return os.path.join(os.path.dirname(_file_db()), 'nomi.db')
+
+
+def _nomi_con():
+    f = _file_nomi()
+    if not os.path.exists(f):
+        return None
+    c = sqlite3.connect(f, timeout=10)
+    c.execute('PRAGMA synchronous=NORMAL')
+    return c
+
+
+def _nomi_allineati():
+    c = _con()
+    if c is None:
+        return
+    try:
+        nb = c.execute('SELECT count(*) FROM basi').fetchone()[0]
+        n = _nomi_con()
+        nn = -1
+        if n is not None:
+            try:
+                nn = n.execute("SELECT v FROM meta WHERE k='quanti'").fetchone()[0]
+            except Exception:
+                nn = -1
+            finally:
+                n.close()
+        if nb == nn:
+            return
+        _aspetta_silenzio()
+        t = time.time()
+        tmp = _file_nomi() + '.nuovo'
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        w = sqlite3.connect(tmp)
+        w.execute('PRAGMA journal_mode=OFF')
+        w.execute('PRAGMA synchronous=OFF')
+        w.execute('CREATE TABLE n (nome TEXT, chiave TEXT)')
+        w.execute('CREATE TABLE meta (k TEXT PRIMARY KEY, v INTEGER)')
+        cur = c.execute('SELECT chiave FROM basi')
+        tot = 0
+        while True:
+            pezzo = cur.fetchmany(50000)
+            if not pezzo:
+                break
+            w.executemany('INSERT INTO n VALUES (?,?)', ((_nome(r[0]), r[0]) for r in pezzo))
+            tot += len(pezzo)
+            _respira_ora()
+        w.execute('CREATE INDEX i_nome ON n (nome)')
+        w.execute("INSERT INTO meta VALUES ('quanti', ?)", (tot,))
+        w.commit()
+        w.close()
+        for _ in range(20):
+            try:
+                os.replace(tmp, _file_nomi())
+                break
+            except Exception:
+                time.sleep(0.2)
+        _log('nomi dei brani pronti (per ritrovare i file spostati): %d in %.1f s' % (tot, time.time() - t))
+    finally:
+        c.close()
+
+
+def _nomi_cambia(add, rem):
+    n = _nomi_con()
+    if n is None:
+        return
+    try:
+        with n:
+            for k in rem:
+                n.execute('DELETE FROM n WHERE nome=? AND chiave=?', (_nome(k), k))
+            n.executemany('INSERT INTO n VALUES (?,?)', ((_nome(k), k) for k in add))
+            n.execute("UPDATE meta SET v = v + ? WHERE k='quanti'", (len(add) - len(rem),))
+    finally:
+        n.close()
+
+
 def _letti():
     try:
         c = _con()
@@ -225,6 +320,7 @@ def _db_applica(add, rem):
     try:
         letti = [r[0] for r in c.execute('SELECT cartella FROM letti')]
         veri_add, veri_rem = {}, set()
+        nuovi_db = []
         with c:
             for k in rem:
                 if c.execute('DELETE FROM basi WHERE chiave=?', (k,)).rowcount:
@@ -245,10 +341,16 @@ def _db_applica(add, rem):
                 if c.execute('SELECT 1 FROM basi WHERE chiave=?', (k,)).fetchone():
                     continue
                 c.execute('INSERT INTO basi VALUES (?,?)', (k, p))
+                nuovi_db.append(k)
                 veri_add[k] = p
-        return veri_add, veri_rem
+        tolti_db = [k for k in veri_rem if _coperta(k, letti)]
     finally:
         c.close()
+    try:
+        _nomi_cambia(nuovi_db, tolti_db)
+    except Exception as e:
+        _log('nomi: %s' % e)
+    return veri_add, veri_rem
 
 
 def _svuota_ultima_245():
@@ -560,8 +662,160 @@ def _applica(add, rem, albero=()):
                 m['rem'] |= set(rem)
                 for k in add:
                     m['rem'].discard(k)
+            try:
+                _spostati(add, rem)
+            except Exception as e:
+                _log('spostati: %s' % e)
     for cart in albero:
         _albero_cambiato(cart)
+
+
+# ------------------------------------------ brani spostati: il percorso nuovo ovunque --
+
+_TABELLE = (('playlist_brani', 'path'), ('playlist_auto_items', 'path'), ('volume_cache', 'path'),
+            ('righe_lista', 'path'))
+
+
+def _simile(vecchio, candidati):
+    pv = _k(vecchio).split(_SEP)[:-1]
+
+    def punti(p):
+        pc = _k(p).split(_SEP)[:-1]
+        n = 0
+        while n < min(len(pv), len(pc)) and pv[-1 - n] == pc[-1 - n]:
+            n += 1
+        return n
+    return max(candidati, key=punti)
+
+
+def _spostati(add, rem):
+    if not (add and rem):
+        return
+    per_nome = {}
+    for k, p in add.items():
+        per_nome.setdefault(os.path.basename(k), []).append(p)
+    mappa = {}
+    for k in rem:
+        nome = os.path.basename(k)
+        if os.path.splitext(nome)[1] in _EXT and nome in per_nome:
+            mappa[k] = _simile(k, per_nome[nome])
+    if mappa:
+        _aggiorna_percorsi(mappa)
+
+
+def _aggiorna_percorsi(mappa):
+    tot = 0
+    try:
+        D = _Database()
+        dbp = getattr(D, 'DB_PATH', None)
+        if dbp and os.path.exists(dbp):
+            c = sqlite3.connect(dbp, timeout=15)
+            try:
+                with c:
+                    for t, col in _TABELLE:
+                        try:
+                            righe = c.execute('SELECT rowid, %s FROM %s' % (col, t)).fetchall()
+                        except Exception:
+                            continue
+                        for rid, p in righe:
+                            nuovo = mappa.get(_k(str(p))) if p else None
+                            if nuovo:
+                                try:
+                                    c.execute('UPDATE OR IGNORE %s SET %s=? WHERE rowid=?' % (t, col), (nuovo, rid))
+                                    tot += 1
+                                except Exception:
+                                    pass
+            finally:
+                c.close()
+    except Exception as e:
+        _log('percorsi nel DB non aggiornati: %s' % e)
+
+    def scaletta():
+        lib = _st['lib']
+        n = 0
+        if lib is not None:
+            for iid, data in list((getattr(lib, '_sc_row_data', None) or {}).items()):
+                try:
+                    nuovo = mappa.get(_k(str(data.get('path', '') or '')))
+                except Exception:
+                    nuovo = None
+                if nuovo:
+                    data['path'] = nuovo
+                    n += 1
+            if n:
+                try:
+                    lib.salva_righe()
+                except Exception:
+                    pass
+        if n or tot:
+            _log('brani spostati: %d percorsi aggiornati (scaletta %d, playlist e volumi %d)' % (n + tot, n, tot))
+    _in_finestra(scaletta)
+
+
+def _trova_nuovo(vecchio):
+    nome = os.path.basename(_k(vecchio))
+    if not nome:
+        return None
+    t0 = time.time()
+    n = _nomi_con()
+    c = _con()
+    if n is not None and c is not None:
+        try:
+            chiavi = [r[0] for r in n.execute('SELECT chiave FROM n WHERE nome = ? LIMIT 50', (nome,))]
+            cand = []
+            for kk in chiavi:
+                r = c.execute('SELECT path FROM basi WHERE chiave=?', (kk,)).fetchone()
+                if r:
+                    cand.append(r[0])
+        finally:
+            n.close()
+            c.close()
+        cand = [p for p in cand if os.path.exists(p)]
+    else:
+        for x in (n, c):
+            if x is not None:
+                x.close()
+        cand = []
+    if cand:
+        if cand:
+            p = _simile(vecchio, cand)
+            _log('ritrovato dall\'indice in %.2f s: %s' % (time.time() - t0, p))
+            return p
+    su = os.path.dirname(os.path.dirname(vecchio))
+    for base in (os.path.dirname(su), su):
+        if not base or not os.path.isdir(base):
+            continue
+        stack = [base]
+        while stack and time.time() - t0 < 2.0:
+            d = stack.pop()
+            try:
+                with os.scandir(d) as it:
+                    for e in it:
+                        try:
+                            if e.is_dir(follow_symlinks=False):
+                                stack.append(e.path)
+                            elif e.name.lower() == nome:
+                                _log('ritrovato vicino a dove stava in %.2f s: %s' % (time.time() - t0, e.path))
+                                return e.path
+                        except Exception:
+                            continue
+            except Exception:
+                continue
+        break
+    c = _con()
+    if c is not None:
+        try:
+            coda = _SEP + nome
+            cand = [r[0] for r in c.execute('SELECT path FROM basi WHERE substr(chiave, ?) = ? LIMIT 50',
+                                            (-len(coda), coda))]
+        finally:
+            c.close()
+        cand = [p for p in cand if os.path.exists(p)]
+        if cand:
+            p = _simile(vecchio, cand)
+            _log('ritrovato in tutto il DB in %.2f s: %s' % (time.time() - t0, p))
+            return p
+    return None
 
 
 # ------------------------------------------------- le liste in memoria (KaraDom) --
@@ -578,8 +832,8 @@ def _cambi_terna(terna, kcart, add, rem):
         pref = tuple(_pre(k) for k in rem_l)
         sep = _SEP
         for i, p in enumerate(brani):
-            if not i % 25000 and i:
-                time.sleep(0.002)
+            if not i % 2000:
+                _respira_ora()
             kk = p.replace('/', sep).lower()
             if kk in rem_l or kk.startswith(pref):
                 togli.append(i)
@@ -824,7 +1078,10 @@ def _svuota_tk(lib):
 
 
 def _ripassa_sotto(kg):
-    for l in _letti():
+    letti = _letti()
+    for l in letti:
+        if any(_sotto(l, a) for a in letti if a != l):
+            continue
         if l == kg or _sotto(l, kg) or _sotto(kg, l):
             try:
                 _aspetta_silenzio()
@@ -846,6 +1103,12 @@ def _motore():
         for k in list(_guardiani):
             _ripassa_sotto(k)
         _sveglia.set()
+        while True:
+            try:
+                _nomi_allineati()
+            except Exception as e:
+                _log('nomi: %s' % e)
+            time.sleep(600)
     threading.Thread(target=recupera, daemon=True, name='290-recupero').start()
 
     ultimo = time.time()
@@ -941,6 +1204,32 @@ def apply():
                 _log('aggiorna albero: %s' % e)
         return r
 
+    rit0 = getattr(C, '_o290_ritrova', None) or getattr(C, '_ritrova_file_nei_preferiti', None)
+    mem0 = getattr(C, '_o290_memorizza', None) or getattr(C, '_memorizza_nuovo_percorso', None)
+    C._o290_ritrova, C._o290_memorizza = rit0, mem0
+
+    def _ritrova_file_nei_preferiti(self, vecchio):
+        try:
+            p = _trova_nuovo(str(vecchio))
+            if p:
+                return p
+        except Exception as e:
+            _log('ritrova: %s' % e)
+        return rit0(self, vecchio) if rit0 else None
+
+    def _memorizza_nuovo_percorso(self, vecchio, nuovo):
+        try:
+            if _st['lib'] is None:
+                _st['lib'] = self
+            mp = {_k(str(vecchio)): nuovo}
+            threading.Thread(target=lambda: _aggiorna_percorsi(mp), daemon=True, name='290-percorsi').start()
+        except Exception as e:
+            _log('memorizza: %s' % e)
+            if mem0:
+                return mem0(self, vecchio, nuovo)
+
+    C._ritrova_file_nei_preferiti = _ritrova_file_nei_preferiti
+    C._memorizza_nuovo_percorso = _memorizza_nuovo_percorso
     C.popola_albero = popola_albero
     C.carica_brani = carica_brani
     C._ver290 = _VER
