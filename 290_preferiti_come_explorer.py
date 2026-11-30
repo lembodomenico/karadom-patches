@@ -11,7 +11,7 @@ import threading
 import ctypes
 from ctypes import wintypes
 
-_VER = 2
+_VER = 3
 
 _EXT = {'.mp3', '.mp4', '.avi', '.mkv', '.flv', '.wav', '.flac', '.aac', '.ogg', '.wma', '.m4a', '.webm',
         '.mov', '.wmv', '.mpg', '.mpeg', '.mid', '.midi', '.kar', '.kfn', '.mkf', '.m4v', '.aiff', '.aif',
@@ -172,6 +172,17 @@ def _ntfs(p):
     return False
 
 
+def _serie(p):
+    try:
+        r = os.path.splitdrive(os.path.abspath(p))[0] + _SEP
+        s = wintypes.DWORD()
+        if ctypes.windll.kernel32.GetVolumeInformationW(r, None, 0, ctypes.byref(s), None, None, None, 0):
+            return float(s.value)
+    except Exception:
+        pass
+    return None
+
+
 # ----------------------------------------------------------- il DB della 245 --
 
 def _file_db():
@@ -292,7 +303,13 @@ def _ripassa(cartella):
     add, rem = {}, set()
     viste = 0
     aperte = 0
+    righe_mt = []
     try:
+        serie = _serie(cartella)
+        r = c.execute('SELECT mtime FROM cartelle290 WHERE chiave=?', ('?vol|' + kl,)).fetchone()
+        if r and serie is not None and r[0] != serie:
+            _log('%s: ALTRO disco (numero di serie diverso): non tocco niente' % cartella)
+            return {}, set()
         prima_volta = not c.execute('SELECT 1 FROM cartelle290 WHERE chiave=?', (kl,)).fetchone()
         stack = [(_radice(cartella), None)]
         while stack:
@@ -342,21 +359,32 @@ def _ripassa(cartella):
                                        "AND instr(substr(chiave, ?), ?) = 0", (a, a[:-1] + _DOPO, n + 1, _SEP)):
                     if kk not in ora:
                         rem.add(kk)
-            with c:
-                c.execute('INSERT OR REPLACE INTO cartelle290 VALUES (?,?)', (kd, mt))
+            righe_mt.append((kd, mt))
         if prima_volta:
             a = _pre(kl)
-            visitate = set()
-            for (kk,) in c.execute('SELECT chiave FROM cartelle290 WHERE chiave >= ? AND chiave < ?',
-                                   (a, a[:-1] + _DOPO)):
-                visitate.add(kk)
+            visitate = {kd for kd, _m in righe_mt}
             visitate.add(kl)
             for (kk,) in c.execute('SELECT chiave FROM basi WHERE chiave >= ? AND chiave < ?', (a, a[:-1] + _DOPO)):
                 _respira()
                 if os.path.dirname(kk) not in visitate:
                     rem.add(kk)
-            with c:
-                c.execute('INSERT OR REPLACE INTO cartelle290 VALUES (?,?)', (kl, os.stat(_radice(cartella)).st_mtime))
+            righe_mt.append((kl, os.stat(_radice(cartella)).st_mtime))
+        a = _pre(kl)
+        tot = c.execute('SELECT count(*) FROM basi WHERE chiave >= ? AND chiave < ?', (a, a[:-1] + _DOPO)).fetchone()[0]
+        via = 0
+        for kk in rem:
+            via += c.execute('SELECT count(*) FROM basi WHERE chiave=?', (kk,)).fetchone()[0]
+            q = _pre(kk)
+            via += c.execute('SELECT count(*) FROM basi WHERE chiave >= ? AND chiave < ?',
+                             (q, q[:-1] + _DOPO)).fetchone()[0]
+        if via > 200 and via > tot * 0.5:
+            _log('%s: risulterebbero spariti %d brani su %d: disco diverso o non pronto, non tocco niente'
+                 % (cartella, via, tot))
+            return {}, set()
+        with c:
+            c.executemany('INSERT OR REPLACE INTO cartelle290 VALUES (?,?)', righe_mt)
+            if serie is not None:
+                c.execute('INSERT OR REPLACE INTO cartelle290 VALUES (?,?)', ('?vol|' + kl, serie))
     finally:
         c.close()
     _log('%s: %d cartelle, %d aperte, %d brani nuovi, %d spariti (%.1f s)%s' % (
