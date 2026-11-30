@@ -11,7 +11,7 @@ import threading
 import ctypes
 from ctypes import wintypes
 
-_VER = 6
+_VER = 7
 
 _EXT = {'.mp3', '.mp4', '.avi', '.mkv', '.flv', '.wav', '.flac', '.aac', '.ogg', '.wma', '.m4a', '.webm',
         '.mov', '.wmv', '.mpg', '.mpeg', '.mid', '.midi', '.kar', '.kfn', '.mkf', '.m4v', '.aiff', '.aif',
@@ -672,6 +672,9 @@ def _risolvi(eventi):
 
 
 def _applica(add, rem, albero=()):
+    for cart in albero:
+        _albero_cambiato(cart)
+    albero = ()
     if add or rem:
         try:
             add, rem = _db_applica(add, rem)
@@ -857,9 +860,10 @@ def _cambi_terna(terna, kcart, add, rem):
     togli = []
     if rem_l:
         pref = tuple(_pre(k) for k in rem_l)
+        lenti = len(rem_l) > 1000
         sep = _SEP
         for i, p in enumerate(brani):
-            if not i % 2000:
+            if not i % 2000 and lenti:
                 _respira_ora()
             kk = p.replace('/', sep).lower()
             if kk in rem_l or kk.startswith(pref):
@@ -1099,7 +1103,7 @@ def _svuota_tk(lib):
         except Exception as e:
             _log('finestra: %s' % e)
     try:
-        lib.parent.after(300, lambda: _svuota_tk(lib))
+        lib.parent.after(100, lambda: _svuota_tk(lib))
     except Exception:
         _st['tk'] = False
 
@@ -1147,11 +1151,11 @@ def _motore():
                 ultimo = time.time()
                 for k in _sorveglia_guardiani():
                     _ripassa_sotto(k)
-            fine = time.time() + 6
+            fine = time.time() + 3
             while time.time() < fine:
                 with _coda_lock:
                     n = len(_coda)
-                time.sleep(1.2)
+                time.sleep(0.4)
                 with _coda_lock:
                     if len(_coda) == n:
                         break
@@ -1174,7 +1178,7 @@ def _parti(lib):
     if not _st['tk']:
         _st['tk'] = True
         try:
-            lib.parent.after(300, lambda: _svuota_tk(lib))
+            lib.parent.after(100, lambda: _svuota_tk(lib))
         except Exception:
             _st['tk'] = False
     if not _st['motore']:
