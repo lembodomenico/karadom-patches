@@ -1,6 +1,6 @@
 # 292 - Tag dei cantanti colorati ([NOEMI], [FIORELLA MANNOIA], [INSIEME]...)
 
-_VER = 1
+_VER = 2
 A_CALDO = True
 
 # [02-12-2026] Utente: "si possono mettere i tag colorati in automatico diversi ovviamente dal giallo e bianco e diversi
@@ -12,8 +12,12 @@ A_CALDO = True
 #    colore normale e al colore del cantato scelti nelle opzioni del monitor (bianco / giallo / rosso...)
 #  - sopra l'immagine di sfondo: stesso bordino nero del testo (si legge anche su sfondi chiari)
 #  - tre disegnatori: Text di Tk (monitor principale e pubblico), canvas sopra lo sfondo, KaraDom Engine (pubblico)
-# Solo i tag: le parole cantate restano coi colori di sempre. Solo i PC del titolare. Spegnibile: patch_292=0.
+# v2 [02-12] utente: "hai colorato solo i tag, non avevi detto che avresti colorato anche le parole collegate" ->
+# le righe di ogni cantante (dal suo tag al tag dopo), finche' NON cantate, hanno il colore del suo tag al posto del
+# bianco; cantate prendono il colore del cantato come sempre (si vede dove si e'). Il tag resta sempre del suo colore.
+# Solo i PC del titolare. Spegnibile: patch_292=0.
 
+import bisect
 import re
 
 _TAG = re.compile(r'\[[^\]\n]{1,40}\]')
@@ -82,6 +86,19 @@ def _mappa(mon, testo):
     return mon._t292_col
 
 
+def _sezioni(mon, testo):
+    """[(inizio in caratteri, colore)] dei tag in ordine: ogni riga prende il colore dell'ultimo tag prima di lei."""
+    col = _mappa(mon, testo)
+    return [(m.start(), col.get(m.group(0).upper())) for m in _TAG.finditer(testo)]
+
+
+def _col_sezione(sez, pos):
+    if not sez:
+        return None
+    i = bisect.bisect_right([a for a, _ in sez], pos) - 1
+    return sez[i][1] if i >= 0 else None
+
+
 def _colora_tk(mon):
     """Text di Tk: un tag per cantante sopra 'highlighted'/'normal' (resta colorato prima e dopo il cantato)."""
     tw = getattr(mon, 'text_widget', None)
@@ -104,11 +121,33 @@ def _colora_tk(mon):
         tw.tag_configure(t, foreground=c)
         mon._t292_tags.append(t)
     idx = {nome: '_t292_%d' % i for i, nome in enumerate(col)}
-    for m in _TAG.finditer(testo):
+    # v2 sezioni: dal tag al tag dopo, colore del cantante SOTTO 'highlighted' (le parole cantate restano del cantato)
+    sez_tags = []
+    ms = list(_TAG.finditer(testo))
+    for j, m in enumerate(ms):
+        c = col.get(m.group(0).upper())
+        if not c:
+            continue
+        fine = ms[j + 1].start() if j + 1 < len(ms) else len(testo)
+        t = '_t292s_%d' % j
+        tw.tag_configure(t, foreground=c)
+        tw.tag_add(t, '1.0+%dc' % m.end(), '1.0+%dc' % fine)
+        sez_tags.append(t)
+    mon._t292_tags += sez_tags
+    for t in sez_tags:
+        try:
+            tw.tag_raise(t, 'normal')
+        except Exception:
+            pass
+    try:
+        tw.tag_raise('highlighted')
+    except Exception:
+        pass
+    for m in ms:
         t = idx.get(m.group(0).upper())
         if t:
             tw.tag_add(t, '1.0+%dc' % m.start(), '1.0+%dc' % m.end())
-    for t in mon._t292_tags:
+    for t in [x for x in mon._t292_tags if x.startswith('_t292_')]:
         try:
             tw.tag_raise(t)
         except Exception:
@@ -169,10 +208,45 @@ def apply():
                         if ss in nome:
                             fill = cc
                             break
+                    else:
+                        raise KeyError
+                elif str(fill).lower() == str(getattr(self, '_t292_todo', '')).lower():
+                    cs = (getattr(self, '_t292_ymap', None) or {}).get(y)
+                    if cs:
+                        fill = cs          # v2: parole non ancora cantate col colore del loro cantante
             except Exception:
                 pass
             return o_bg(self, c, x, y, s, fnt, fill)
         C._bg_text = _bg_text
+
+    # 2b) v2: prima di ridisegnare il canvas, per ogni riga visibile (y di dlineinfo) il colore della sua sezione
+    if hasattr(C, '_bg_draw_lyrics'):
+        if not hasattr(C, '_o292_bg_draw'):
+            C._o292_bg_draw = C._bg_draw_lyrics
+        o_bgd = C._o292_bg_draw
+
+        def _bg_draw_lyrics(self, *a, **k):
+            try:
+                tw = self.text_widget
+                testo = tw.get('1.0', 'end-1c')
+                sez = _sezioni(self, testo)
+                ym = {}
+                if sez:
+                    th = max(1, tw.winfo_height())
+                    first = int(float(tw.index('@0,0')))
+                    last = int(float(tw.index('@0,%d' % (th - 1))))
+                    for L in range(first, last + 1):
+                        di = tw.dlineinfo('%d.0' % L)
+                        if di:
+                            c_ = _col_sezione(sez, len(tw.get('1.0', '%d.0' % L)))
+                            if c_:
+                                ym[di[1]] = c_
+                self._t292_ymap = ym
+                self._t292_todo = tw.tag_cget('normal', 'foreground') or getattr(self, 'text_color_normal', '#FFFFFF')
+            except Exception:
+                self._t292_ymap = {}
+            return o_bgd(self, *a, **k)
+        C._bg_draw_lyrics = _bg_draw_lyrics
 
     # 3) KaraDom Engine (monitor pubblico): righe con un tag disegnate a pezzi di colore
     try:
@@ -185,10 +259,12 @@ def apply():
         def _riga(self, ren, M, i, k):
             try:
                 r = M.righe[i]
-                if not _TAG.search(r['t'] or ''):
+                testo_tk = self.mon.text_widget.get('1.0', 'end-1c')
+                col = _mappa(self.mon, testo_tk)
+                cs = _col_sezione(_sezioni(self.mon, testo_tk), r.get('c0', 0))
+                if not _TAG.search(r['t'] or '') and not cs:
                     return o_riga(self, ren, M, i, k)
-                col = _mappa(self.mon, self.mon.text_widget.get('1.0', 'end-1c'))
-                return _riga_colorata(self, ren, M, i, k, col)
+                return _riga_colorata(self, ren, M, i, k, col, cs)
             except Exception as e:
                 print('[292] motore: %s' % e)
                 return o_riga(self, ren, M, i, k)
@@ -201,7 +277,7 @@ def apply():
     return True
 
 
-def _riga_colorata(self, ren, M, i, k, col):
+def _riga_colorata(self, ren, M, i, k, col, cs=None):
     """Come Lavagna._riga, ma i pezzi tra [ ] col colore del loro tag (nella riga normale e in quella cantata)."""
     import math
     import moduli.testo_motore as TM
@@ -228,7 +304,7 @@ def _riga_colorata(self, ren, M, i, k, col):
         p = m.end()
     if p < len(testo):
         pezzi.append((p, testo[p:], None))
-    for nome, base in (('tn', TM._rgb(M.col_n)), ('th', TM._rgb(M.col_h))):
+    for nome, base in (('tn', TM._rgb(cs or M.col_n)), ('th', TM._rgb(M.col_h))):
         im = Image.new('RGBA', (L, Hh), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
         if bordo:
