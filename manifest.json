@@ -209,6 +209,7 @@
     "288_monitor_pubblico_segue.py",
     "289_entrata_prima_degli_mp3.py",
     "290_preferiti_come_explorer.py",
+    "292_tag_cantanti_colorati.py",
     "300_allarmi_non_su_testi.py"
   ],
   "hash": {
@@ -421,6 +422,7 @@
     "288_monitor_pubblico_segue.py": "788563956406a77e",
     "289_entrata_prima_degli_mp3.py": "276c906891703b73",
     "290_preferiti_come_explorer.py": "1095fe9c62ccd310",
+    "292_tag_cantanti_colorati.py": "fb8a9a8954066649",
     "300_allarmi_non_su_testi.py": "b4dcdc6aaa426921"
   }
 }
