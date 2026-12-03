@@ -1,6 +1,6 @@
 # 289 - Entrata KaraDom (animazione + suono) prima di ogni MP3
 
-_VER = 9
+_VER = 10
 A_CALDO = True
 
 # [29-11-2026] Utente: "l'intro che abbiamo messo nelle demo per YouTube si puo' mettere anche sugli mp3?" -> opzione 3:
@@ -24,6 +24,9 @@ A_CALDO = True
 # ultimi istanti si dissolve nell'immagine vera di KaraDom (img/logo_stage.png): al via del brano nessuno scatto.
 # v9 [30-11] utente: "PER OGNI BRANO" -> non solo .mp3: anche MIDI/KAR, video, YouTube e basi online (registro: MIDI
 # Baglioni e base YouTube partite senza entrata). Fuori restano sottofondo, ripresa dalla pausa, brano gia' in corso.
+# v10 [03-12] utente: "su un monitor un brano e sull'altro il brano precedente" -> col fondo di misura diversa dalla
+# zona si FOTOGRAFAVA lo schermo, che poteva avere ancora il testo del brano prima: ora l'immagine di KaraDom si rifa'
+# alla misura della zona (o tinta), mai foto dello schermo.
 # Spegnibile: entrata_mp3=0 (patch_289=0 toglie la patch).
 
 import os
@@ -232,12 +235,30 @@ def apply():
                     zw0, zh0 = dove.winfo_width(), dove.winfo_height()
                     if mon is not None and getattr(mon, '_bg_photo', None) is not None and                             tuple(getattr(mon, '_bg_size', (0, 0))) == (zw0, zh0) and getattr(mon, '_bg_src', None) is not None:
                         bgp = mon._bg_photo                            # la stessa immagine di KaraDom, stessi pixel
-                    elif mon is not None and getattr(mon, '_bg_src', None) is None:
+                    elif mon is not None and getattr(mon, '_bg_src', None) is not None:
+                        # [03-12 v10] misura diversa: si rifa' l'immagine di KaraDom alla misura della zona (stesso
+                        # calcolo di monitor._bg_render_image). PRIMA qui si FOTOGRAFAVA lo schermo: la foto poteva
+                        # contenere ancora il testo del BRANO PRECEDENTE (pubblico col brano vecchio, principale col nuovo)
+                        from PIL import Image, ImageTk
+                        src = mon._bg_src
+                        if getattr(mon, '_bg_fullscreen', True):
+                            r = max(zw0 / float(src.width), zh0 / float(src.height))
+                            rw, rh = max(1, int(src.width * r)), max(1, int(src.height * r))
+                            im = src.resize((rw, rh), Image.LANCZOS)
+                            le, to = max(0, (rw - zw0) // 2), max(0, (rh - zh0) // 2)
+                            im = im.crop((le, to, le + zw0, to + zh0))
+                        else:
+                            r = min(zw0 / float(src.width), zh0 / float(src.height))
+                            rw, rh = max(1, int(src.width * r)), max(1, int(src.height * r))
+                            im = Image.new('RGB', (zw0, zh0), (6, 12, 28))
+                            im.paste(src.resize((rw, rh), Image.LANCZOS), ((zw0 - rw) // 2, (zh0 - rh) // 2))
+                        bgp = ImageTk.PhotoImage(im)
+                    elif mon is not None:
                         tinta = getattr(mon, '_bg_solid', None) or mon.background_canvas.cget('bg')
                 except Exception as e:
                     print('[289] fondo KaraDom: %s' % e)
                 if bgp is None and tinta is None:
-                    foto = _fotografa(dove)
+                    tinta = '#060c1c'                          # v10: mai la foto dello schermo (brano precedente)
             if ind and (bgp is not None or tinta is not None or foto is not None):
                 # v4: fotografia della zona com'e' + logo trasparente sopra; audio dell'entrata senza video
                 from PIL import Image, ImageTk
