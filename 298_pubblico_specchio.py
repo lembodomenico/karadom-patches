@@ -1,6 +1,6 @@
 # 298 - Monitor pubblico come Karaoke 5: UN solo lettore video, lo stesso fotogramma su tutti e due i monitor
 
-_VER = 1
+_VER = 2
 A_CALDO = True
 
 # [05-12-2026] Utente: "non possiamo fare la stessa cosa [di Karaoke 5]?". Karaoke 5 (finestra TV, form TKar2):
@@ -221,7 +221,7 @@ def _versione():
 def apply():
     if _spenta():
         return False
-    if _versione() != '5.3.12':
+    if tuple(int(x) for x in str(_versione() or '').strip().split('.')[:3] if x.isdigit()) < (5, 3, 12):
         return False                 # solo KaraDom 5.3.12 (KaraDom Engine)
     try:
         from moduli import engine as EN
@@ -244,3 +244,5 @@ def apply():
         C._ver298 = _VER
     print('[298] monitor pubblico specchio del principale: pronto')
     return True
+
+# [05-12-2026] Utente: 'fallo per tutti, dalla 12 in poi': vale dalla 5.3.12 in poi.

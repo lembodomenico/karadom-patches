@@ -1,6 +1,6 @@
 # 297 - KaraDom Engine: se il disegno del video si inceppa si ferma il video, NON KaraDom
 
-_VER = 1
+_VER = 2
 
 # [05-12-2026] Utente: "tende a bloccarsi" / "preferisco l'errore anziche' il blocco".
 # Diario 04-12 20:25-20:37 (5.3.12, DOMMSI): schermi riordinati -> 2768 errori di disegno del motore, poi alle 20:35
@@ -258,7 +258,7 @@ def _versione_5312():
         try:
             v = str(getattr(__import__(dove, fromlist=[come]), come) or '')
             if v:
-                return v == '5.3.12'
+                return tuple(int(x) for x in v.strip().split('.')[:3] if x.isdigit()) >= (5, 3, 12)
         except Exception:
             continue
     return False
@@ -297,3 +297,5 @@ def apply():
         X._ver297 = _VER
     print('[297] video: finestrella del filo di KaraDom, un inceppo del disegno non blocca KaraDom')
     return True
+
+# [05-12-2026] Utente: 'fallo per tutti, dalla 12 in poi': vale dalla 5.3.12 in poi.

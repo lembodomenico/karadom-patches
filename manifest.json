@@ -217,6 +217,7 @@
     "296_cdg_non_rallenta.py",
     "297_video_non_blocca.py",
     "298_pubblico_specchio.py",
+    "299_testo_pubblico_si_riaggancia.py",
     "300_allarmi_non_su_testi.py"
   ],
   "hash": {
@@ -435,8 +436,9 @@
     "294_autonext_fine_vera.py": "79f9d4c2ca069290",
     "295_spia_sincronia.py": "d4c7ffaef32b4efe",
     "296_cdg_non_rallenta.py": "066bb099d85a1aea",
-    "297_video_non_blocca.py": "fd1608bfa960130c",
-    "298_pubblico_specchio.py": "f11355339dff6b35",
+    "297_video_non_blocca.py": "9bfcd97738cf329c",
+    "298_pubblico_specchio.py": "8ce44f5b3c06fcda",
+    "299_testo_pubblico_si_riaggancia.py": "97b6a4dc000004ac",
     "300_allarmi_non_su_testi.py": "b4dcdc6aaa426921"
   }
 }
