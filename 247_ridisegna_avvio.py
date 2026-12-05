@@ -15,7 +15,25 @@ _MOSTRA = 0.35                 # v2: quando la finestra torna visibile (gia' dip
 # v2 (utente: "vuota per qualche secondo"): la finestra compare trasparente e diventa visibile gia' dipinta.
 
 
+# [05-12-2026] Utente: "applica tutte le patch anche agli altri con la versione 5.3.12": oltre ai PC del titolare
+# vale per tutti i KaraDom 5.3.12.
+def _versione_5312():
+    for dove, come in (('moduli.versione', 'APP_VERSION'), ('moduli.ui', 'APP_VERSION'),
+                       ('moduli.updater', 'CURRENT_VERSION')):
+        try:
+            v = str(getattr(__import__(dove, fromlist=[come]), come) or '')
+            if v:
+                return v == '5.3.12'
+        except Exception:
+            continue
+    return False
+
+
 def _titolare():
+    return _titolare_licenza() or _versione_5312()
+
+
+def _titolare_licenza():
     try:
         from moduli.licensing import load_license
         d = load_license() or {}
