@@ -211,6 +211,7 @@
     "290_preferiti_come_explorer.py",
     "292_tag_cantanti_colorati.py",
     "293_titolo_in_alto.py",
+    "298_pubblico_specchio.py",
     "300_allarmi_non_su_testi.py"
   ],
   "hash": {
@@ -425,6 +426,7 @@
     "290_preferiti_come_explorer.py": "1095fe9c62ccd310",
     "292_tag_cantanti_colorati.py": "18531212f1bc580a",
     "293_titolo_in_alto.py": "1b43da72946350ab",
+    "298_pubblico_specchio.py": "f11355339dff6b35",
     "300_allarmi_non_su_testi.py": "b4dcdc6aaa426921"
   }
 }
