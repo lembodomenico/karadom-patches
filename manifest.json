@@ -218,7 +218,11 @@
     "297_video_non_blocca.py",
     "298_pubblico_specchio.py",
     "299_testo_pubblico_si_riaggancia.py",
-    "300_allarmi_non_su_testi.py"
+    "300_allarmi_non_su_testi.py",
+    "301_video_finito_si_nasconde.py",
+    "302_cdg_misura_vera.py",
+    "303_mpv_fine_brano.py",
+    "304_cdg_sulla_scheda_video.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -439,6 +443,10 @@
     "297_video_non_blocca.py": "9bfcd97738cf329c",
     "298_pubblico_specchio.py": "8ce44f5b3c06fcda",
     "299_testo_pubblico_si_riaggancia.py": "97b6a4dc000004ac",
-    "300_allarmi_non_su_testi.py": "b4dcdc6aaa426921"
+    "300_allarmi_non_su_testi.py": "b4dcdc6aaa426921",
+    "301_video_finito_si_nasconde.py": "9661bd1154c55ef4",
+    "302_cdg_misura_vera.py": "719bde58a0620b18",
+    "303_mpv_fine_brano.py": "5afa0d529b55b572",
+    "304_cdg_sulla_scheda_video.py": "128b1b37446dcc3c"
   }
 }
