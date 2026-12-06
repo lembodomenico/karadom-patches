@@ -223,7 +223,8 @@
     "302_cdg_misura_vera.py",
     "303_mpv_fine_brano.py",
     "304_cdg_sulla_scheda_video.py",
-    "305_radiografia_fermo.py"
+    "305_radiografia_fermo.py",
+    "306_registrazione_obbligatoria.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -449,6 +450,7 @@
     "302_cdg_misura_vera.py": "719bde58a0620b18",
     "303_mpv_fine_brano.py": "5afa0d529b55b572",
     "304_cdg_sulla_scheda_video.py": "128b1b37446dcc3c",
-    "305_radiografia_fermo.py": "ef494d96f9afcfaf"
+    "305_radiografia_fermo.py": "ef494d96f9afcfaf",
+    "306_registrazione_obbligatoria.py": "af81e62a234eaa85"
   }
 }
