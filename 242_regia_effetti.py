@@ -396,6 +396,10 @@ def scelte(a):
         if a.get("pianobar"):
             out["decay_s"] = min(2.4, out["decay_s"] + 0.3)
             out["decay2_s"] = min(1.4, out["decay2_s"] + 0.15)
+    # v37: scarti netti approvati dall'utente (07-12)
+    out["decay_s"] = {"ballata": 2.4, "medio": 1.6, "veloce": 1.0}[carattere]
+    out["decay2_s"] = {"ballata": 1.2, "medio": 0.9, "veloce": 0.6}[carattere]
+    out["presenza_db"] = BASE["presenza_db"] + {"ballata": -1.5, "medio": 0.0, "veloce": 2.0}[carattere]
     return out
 
 
@@ -449,7 +453,7 @@ def brano(ip, a, log=print):
         m.chiudi()
 
 
-PRESENZA_SU = 1.0
+PRESENZA_SU = 2.0      # v37: veloce +2 dB sull'aria
 PRESENZA_GIU = 1.5
 
 
@@ -633,7 +637,10 @@ def analizza(path, ffmpeg="ffmpeg", sr=11025):
 
 
 # ================================================================== aggancio a KaraDom
-_VER = 36
+_VER = 37
+# v37 [07-12-2026] utente: "TU VEDI MA IO NON VEDO" -> scarti fra i brani troppo piccoli (stessi valori da un brano
+# all'altro). Approvati dall'utente: riverbero lungo 2,4/1,6/1,0 s, corto 1,2/0,9/0,6 s, aria (High) +1,5/+3/+5 dB
+# per ballata/media/veloce (aria = rispetto al +3 dell'utente: -1,5 / 0 / +2). Delay sempre a tempo col brano.
 # v36 [07-12-2026] utente: "non muove gli effetti" + PB che non tiene il tono. Due cause (spia 312 sul vero):
 #  1) brano MAI analizzato: analisi oltre 1,5 s -> "parte com'e' e non cambio niente" -> sui brani nuovi gli effetti
 #     restavano quelli del brano prima. Ora il brano parte comunque subito, e appena l'analisi e' pronta (entro 20 s,
