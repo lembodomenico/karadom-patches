@@ -1,6 +1,6 @@
 # 292 - Tag dei cantanti colorati ([NOEMI], [FIORELLA MANNOIA], [INSIEME]...)
 
-_VER = 2
+_VER = 3
 A_CALDO = True
 
 # [02-12-2026] Utente: "si possono mettere i tag colorati in automatico diversi ovviamente dal giallo e bianco e diversi
@@ -36,25 +36,7 @@ def _spenta():
     return _cfg('patch_292', '1') in ('0', 'no', 'off')
 
 
-# [05-12-2026] Utente: "applica tutte le patch anche agli altri con la versione 5.3.12": oltre ai PC del titolare
-# vale per tutti i KaraDom 5.3.12.
-def _versione_5312():
-    for dove, come in (('moduli.versione', 'APP_VERSION'), ('moduli.ui', 'APP_VERSION'),
-                       ('moduli.updater', 'CURRENT_VERSION')):
-        try:
-            v = str(getattr(__import__(dove, fromlist=[come]), come) or '')
-            if v:
-                return v == '5.3.12'
-        except Exception:
-            continue
-    return False
-
-
 def _titolare():
-    return _titolare_licenza() or _versione_5312()
-
-
-def _titolare_licenza():
     # patch solo per i PC del titolare (licenza Domenico Lembo)
     try:
         from moduli.licensing import load_license
@@ -123,6 +105,7 @@ def _colora_tk(mon):
     if tw is None:
         return
     testo = tw.get('1.0', 'end-1c')
+    mon._t292_testo = testo
     firma = (len(testo), hash(testo))
     if getattr(mon, '_t292_tk', None) == firma:
         return
@@ -277,7 +260,9 @@ def apply():
         def _riga(self, ren, M, i, k):
             try:
                 r = M.righe[i]
-                testo_tk = self.mon.text_widget.get('1.0', 'end-1c')
+                testo_tk = getattr(self.mon, '_t292_testo', None)
+                if testo_tk is None:
+                    return o_riga(self, ren, M, i, k)
                 col = _mappa(self.mon, testo_tk)
                 cs = _col_sezione(_sezioni(self.mon, testo_tk), r.get('c0', 0))
                 if not _TAG.search(r['t'] or '') and not cs:
