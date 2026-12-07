@@ -433,6 +433,17 @@ def brano(ip, a, log=print):
             log("brano %s: effetti NOSTRI accesi -> effetti XR18 lasciati spenti, presenza %+.1f dB"
                 % (sc["carattere"], sc["presenza_db"]))
             return sc
+        for k in riv + dly:                                 # v39: ritorni chiusi o quasi a zero -> riaperti
+            try:
+                f, on = m.get("/rtn/%d/mix/fader" % k), m.get("/rtn/%d/mix/on" % k)
+                ora = db_fader(f) if f is not None else None
+                if on == 0 or (ora is not None and ora < RTN_MINIMO):
+                    _fader(m, "/rtn/%d" % k, -6.0 if k in dly else -3.0, ora)
+                    m.set("/rtn/%d/mix/on" % k, 1)
+                    log("ritorno FX%d era %s: riaperto a %+.0f dB" % (k, 'spento' if on == 0 else '%.1f dB' % ora,
+                                                                   -6.0 if k in dly else -3.0))
+            except Exception as e:
+                log("ritorno FX%d: %s" % (k, e))
         for i, k in enumerate(riv):
             m.set("/fx/%d/par/08" % k, float(n_decay_s(sc["decay_s"] if i == 0 else sc["decay2_s"])))
         for k in dly:
@@ -637,7 +648,14 @@ def analizza(path, ffmpeg="ffmpeg", sr=11025):
 
 
 # ================================================================== aggancio a KaraDom
-_VER = 38
+_VER = 39
+# v39 [07-12-2026] utente: "MA LO DEVE FARE DA SOLO" -> ritorni degli effetti trovati a -inf/-55/-54 (scena o altro
+# programma): effetti mai sentiti. A ogni brano, se un ritorno di riverbero/delay e' spento o sotto RTN_MINIMO dB,
+# la regia lo riapre al suo valore (-3 riverberi, -6 delay). Un livello scelto a mano sopra il minimo resta com'e'.
+RTN_MINIMO = -30.0
+# v39 [07-12] utente: "IL PB FALLO ANCHE A -2" -> tono del piano bar di base -2 (prima -1). Ricaricare il brano col
+# campo Ton che mostra gia' il tono del PB non conta piu' come scelta dell'utente (prima Antonacci restava "ricordato -1").
+PB_BASE = -2
 # v38 [07-12-2026] il PB tornava a +0: al fade out la 249 rimette il campo Ton a 0 e il set_pitch(0) che ne segue arriva
 # con is_playing ancora vero (la sfumatura e' in corso) -> ricordato come scelta. Ora da stop/fade_out fino al prossimo
 # load_file niente viene ricordato.
@@ -1005,7 +1023,7 @@ def pb_semitoni(path):
         alta = _melodia_alta(path)
         if alta is not None:
             return -3 if alta >= 77 else (-2 if alta >= 74 else (-1 if alta >= 69 else 0))
-    return -1
+    return PB_BASE
 
 
 # [06-11 v20] utente: "un bottone solo a me per togliere e mettere l'automatismo riguardo l'audio".
@@ -1932,7 +1950,7 @@ def apply():
                 _pb_rich = int(ton)
                 if int(ton) == 0:
                     ton = pb_semitoni(path0)
-                else:
+                elif not (self.__dict__.get('_pb242') and int(ton) == self.__dict__['_pb242'][2]):
                     _pb_ricordato(path0, int(ton))           # tono scelto dall'utente in scaletta
                 if 'tonalita' in k or len(a) < 2:
                     k['tonalita'] = int(ton)
