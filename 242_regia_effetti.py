@@ -472,7 +472,19 @@ def _presenza(m, mic, offset, log=print):
                 banda = k
                 break
         if banda is None:
-            log("ch%02d: nessuna banda larga di presenza (2-5 kHz): EQ non toccato" % c)
+            # v36 [07-12] utente "anche l'eq": i mic hanno solo tagli + il taglio stretto anti-fischio a 3,2 kHz, nessuna
+            # presenza larga -> si usa la banda LARGA dell'aria (5-12 kHz, campana o shelf, Q<=2). Le strette mai.
+            for k in range(1, 5):
+                t, f, q = m.get(b + "/%d/type" % k), m.get(b + "/%d/f" % k), m.get(b + "/%d/q" % k)
+                if t is None or f is None or q is None:
+                    continue
+                hz = 20.0 * 1000.0 ** float(f)
+                qq = 10.0 * 0.03 ** float(q)
+                if int(t) in (2, 4) and 5000.0 < hz <= 12000.0 and (int(t) == 4 or qq <= 2.0):
+                    banda = k
+                    break
+        if banda is None:
+            log("ch%02d: nessuna banda larga di presenza o aria: EQ non toccato" % c)
             continue
         ora = m.get(b + "/%d/g" % banda)
         if ora is None:
@@ -621,7 +633,14 @@ def analizza(path, ffmpeg="ffmpeg", sr=11025):
 
 
 # ================================================================== aggancio a KaraDom
-_VER = 35
+_VER = 36
+# v36 [07-12-2026] utente: "non muove gli effetti" + PB che non tiene il tono. Due cause (spia 312 sul vero):
+#  1) brano MAI analizzato: analisi oltre 1,5 s -> "parte com'e' e non cambio niente" -> sui brani nuovi gli effetti
+#     restavano quelli del brano prima. Ora il brano parte comunque subito, e appena l'analisi e' pronta (entro 20 s,
+#     nell'intro) si regolano gli effetti (riverberi, delay, mandate, presenza: niente volumi).
+#  2) dopo il play la patch 144 (play_brano della libreria) rimette il tono della RIGA (0) -> set_pitch(0) a brano
+#     partito, e la v35 lo ricordava pure come scelta. Ora play_brano della libreria finisce col tono del piano bar e
+#     quel set_pitch(0) non viene ricordato.
 # v35 [30-11-2026] utente: "verifica che il bottone del piano bar faccia il suo lavoro". Il tono del piano bar NON arrivava:
 # load_file caricava a -1 ma subito dopo KaraDom chiama play(tonalita del campo Ton = 0) che rimetteva current_pitch a 0
 # (registro: load_file ton=-1, poi play() ton=0, SPIA tono=0). E a fine brano il campo Ton rimesso a 0 (249) passava da
@@ -1151,9 +1170,17 @@ def _prima_del_play(path, sistema, attesa=1.5):
     th.start()
     th.join(attesa)
     if th.is_alive():
-        stato['tardi'] = True
-        _log('%s | analisi non pronta in %.1f s: il brano parte com\'e\' e durante il brano non cambio niente '
-             '(sara\' pronta la prossima volta)' % (nome, attesa))
+        _log('%s | analisi non pronta in %.1f s: il brano parte subito, gli effetti si regolano appena pronta (v36)'
+             % (nome, attesa))
+
+        def dopo():
+            th.join(20.0)
+            if th.is_alive():
+                stato['tardi'] = True
+                _log('%s | analisi ancora non pronta dopo 20 s: effetti lasciati come sono' % nome)
+            elif stato['fatto']:
+                _log('%s | effetti regolati a brano partito (%.1f s)' % (nome, time.time() - t0))
+        threading.Thread(target=dopo, daemon=True, name='regia242dopo').start()
     elif stato['fatto']:
         _log('%s | regolato PRIMA del play (%.2f s)' % (nome, time.time() - t0))
 
@@ -1974,11 +2001,12 @@ def apply():
                     root.after(0, campo)
         except Exception as e:
             _log('piano bar play: %s' % e)
+        _z242 = self.__dict__.get('_pb242_zitto', False)
         self.__dict__['_pb242_zitto'] = True
         try:
             return play0(self, tonalita, *a, **k)
         finally:
-            self.__dict__['_pb242_zitto'] = False
+            self.__dict__['_pb242_zitto'] = _z242
     S.play = play
 
     for nome in ('stop', 'fade_out'):
@@ -1986,11 +2014,12 @@ def apply():
         setattr(S, '_o242_' + nome, o)
 
         def fz(self, *a, _o=o, **k):
+            _z242 = self.__dict__.get('_pb242_zitto', False)
             self.__dict__['_pb242_zitto'] = True
             try:
                 return _o(self, *a, **k)
             finally:
-                self.__dict__['_pb242_zitto'] = False
+                self.__dict__['_pb242_zitto'] = _z242
         setattr(S, nome, fz)
 
     try:                                                   # v35: via gli zeri ricordati per sbaglio (una volta)
@@ -2020,6 +2049,41 @@ def apply():
             init0(self, *a, **k)
             _LIBRERIE.append(self)
         L.__init__ = l_init
+    if L is not None and not getattr(L, '_o242_play_brano', None) and hasattr(L, 'play_brano'):
+        pbr0 = L.play_brano
+        L._o242_play_brano = pbr0
+
+        def play_brano(self, *a, **k):
+            sy = getattr(self, 'system', None)
+            if sy is not None:
+                _z242 = sy.__dict__.get('_pb242_zitto', False)
+                sy.__dict__['_pb242_zitto'] = True          # il tono della riga rimesso dalla libreria non e' una scelta
+            try:
+                return pbr0(self, *a, **k)
+            finally:
+                try:
+                    if sy is not None:
+                        pb = sy.__dict__.get('_pb242')
+                        file_ora = os.path.normcase(os.path.normpath(str(getattr(sy, '_original_file', None)
+                                                                        or getattr(sy, 'current_file', '') or '')))
+                        if (pb and pb_acceso() and file_ora == pb[0] and pb[2] != pb[1]
+                                and int(getattr(sy, 'current_pitch', 0) or 0) != pb[2]):
+                            sy.current_pitch = pb[2]
+                            pitch0(sy, pb[2])
+                            pv = getattr(self, 'pitch_var', None)
+                            if pv is not None:
+                                pv.set(pb[2])
+                            ref = getattr(self, 'pitch_label_ref', None)
+                            if ref and ref.get('label'):
+                                ref['label'].config(text=("0" if pb[2] == 0 else "%+d" % pb[2]))
+                            _log('%s | piano bar: tono %+d rimesso dopo la riga della scaletta'
+                                 % (os.path.basename(pb[0]), pb[2]))
+                except Exception as e:
+                    _log('piano bar dopo la riga: %s' % e)
+                finally:
+                    if sy is not None:
+                        sy.__dict__['_pb242_zitto'] = _z242
+        L.play_brano = play_brano
     threading.Thread(target=_prepara_scaletta, daemon=True, name='regia242scaletta').start()
     S._ver242 = _VER
     _log('regia attiva (v%d): SOLO effetti ed EQ (riverberi, delay a tempo, effetto sulla voce, presenza); i volumi li fa il titolare' % _VER)
