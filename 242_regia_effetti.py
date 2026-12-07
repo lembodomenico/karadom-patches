@@ -621,7 +621,12 @@ def analizza(path, ffmpeg="ffmpeg", sr=11025):
 
 
 # ================================================================== aggancio a KaraDom
-_VER = 34
+_VER = 35
+# v35 [30-11-2026] utente: "verifica che il bottone del piano bar faccia il suo lavoro". Il tono del piano bar NON arrivava:
+# load_file caricava a -1 ma subito dopo KaraDom chiama play(tonalita del campo Ton = 0) che rimetteva current_pitch a 0
+# (registro: load_file ton=-1, poi play() ton=0, SPIA tono=0). E a fine brano il campo Ton rimesso a 0 (249) passava da
+# set_pitch(0) e veniva RICORDATO come scelta dell'utente -> il brano dopo "+0". Ora: play riceve il tono del piano bar
+# (e il campo Ton lo mostra); si ricorda solo un set_pitch a brano IN CORSO (scelta vera); zeri finti tolti una volta.
 _LOCK = threading.Lock()
 _STATO = {"ip": None, "t": 0.0, "gen": 0}
 
@@ -1887,6 +1892,7 @@ def apply():
             solo = k.get('solo_audio', a[2] if len(a) > 2 else False)
             if path0 and pb_acceso() and not solo and not getattr(self, '_bu_carica_sottofondo', False):
                 ton = k.get('tonalita', a[1] if len(a) > 1 else 0) or 0
+                _pb_rich = int(ton)
                 if int(ton) == 0:
                     ton = pb_semitoni(path0)
                 else:
@@ -1896,6 +1902,7 @@ def apply():
                 else:
                     a[1] = int(ton)
                 _log('%s | piano bar: tono %+d' % (os.path.basename(str(path0)), int(ton)))
+                self.__dict__['_pb242'] = (os.path.normcase(os.path.normpath(str(path0))), _pb_rich, int(ton))
         except Exception as e:
             _log('piano bar tono: %s' % e)
         self.__dict__['_regia242_fatta'] = False
@@ -1928,12 +1935,77 @@ def apply():
         r = pitch0(self, semitoni)
         try:
             cur = _STATO.get('ultimo_brano')
-            if pb_acceso() and cur:
+            # v35: solo una scelta VERA (brano in corso, non dentro play/stop): il campo Ton rimesso a 0 a fine brano
+            # non e' una scelta dell'utente
+            if (pb_acceso() and cur and getattr(self, 'is_playing', False)
+                    and not self.__dict__.get('_pb242_zitto')):
                 _pb_ricordato(cur[0], int(semitoni))         # in piano bar il tono scelto resta per il brano
         except Exception:
             pass
         return r
     S.set_pitch = set_pitch
+
+    # v35: play(tonalita del campo Ton) non deve cancellare il tono del piano bar deciso nel load_file
+    play0 = getattr(S, '_o242_play', None) or S.play
+    S._o242_play = play0
+
+    def play(self, tonalita=None, *a, **k):
+        pb = self.__dict__.get('_pb242')
+        try:
+            if (pb and pb_acceso() and tonalita is not None and int(tonalita) == pb[1]
+                    and os.path.normcase(os.path.normpath(str(getattr(self, '_original_file', None)
+                                                           or getattr(self, 'current_file', '') or ''))) == pb[0] and not getattr(self, 'is_paused', False)):
+                tonalita = pb[2]
+                _log('%s | piano bar: tono %+d al play' % (os.path.basename(pb[0]), int(tonalita)))
+
+                def campo(t=int(tonalita)):
+                    try:
+                        lib = getattr(self, 'libreria', None)
+                        pv = getattr(lib, 'pitch_var', None)
+                        if pv is not None and pv.get() != t:
+                            pv.set(t)
+                        ref = getattr(lib, 'pitch_label_ref', None)
+                        if ref and ref.get('label'):
+                            ref['label'].config(text=("0" if t == 0 else "%+d" % t))
+                    except Exception:
+                        pass
+                root = getattr(self, 'root', None) or getattr(self, '_root', None)
+                if root is not None:
+                    root.after(0, campo)
+        except Exception as e:
+            _log('piano bar play: %s' % e)
+        self.__dict__['_pb242_zitto'] = True
+        try:
+            return play0(self, tonalita, *a, **k)
+        finally:
+            self.__dict__['_pb242_zitto'] = False
+    S.play = play
+
+    for nome in ('stop', 'fade_out'):
+        o = getattr(S, '_o242_' + nome, None) or getattr(S, nome)
+        setattr(S, '_o242_' + nome, o)
+
+        def fz(self, *a, _o=o, **k):
+            self.__dict__['_pb242_zitto'] = True
+            try:
+                return _o(self, *a, **k)
+            finally:
+                self.__dict__['_pb242_zitto'] = False
+        setattr(S, nome, fz)
+
+    try:                                                   # v35: via gli zeri ricordati per sbaglio (una volta)
+        with _LOCK:
+            c = _db()
+            c.execute('CREATE TABLE IF NOT EXISTS pianobar (brano TEXT PRIMARY KEY, semitoni INTEGER)')
+            c.execute('CREATE TABLE IF NOT EXISTS pb_pulito_v35 (k TEXT PRIMARY KEY)')
+            if not c.execute("SELECT 1 FROM pb_pulito_v35").fetchone():
+                n = c.execute('DELETE FROM pianobar WHERE semitoni=0').rowcount
+                c.execute("INSERT INTO pb_pulito_v35 VALUES ('si')")
+                c.commit()
+                _log('piano bar: tolti %d toni 0 ricordati per sbaglio' % n)
+            c.close()
+    except Exception as e:
+        _log('piano bar pulizia: %s' % e)
     _pb_bottone()
     try:
         import moduli.libreria as ml
