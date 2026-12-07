@@ -637,7 +637,10 @@ def analizza(path, ffmpeg="ffmpeg", sr=11025):
 
 
 # ================================================================== aggancio a KaraDom
-_VER = 37
+_VER = 38
+# v38 [07-12-2026] il PB tornava a +0: al fade out la 249 rimette il campo Ton a 0 e il set_pitch(0) che ne segue arriva
+# con is_playing ancora vero (la sfumatura e' in corso) -> ricordato come scelta. Ora da stop/fade_out fino al prossimo
+# load_file niente viene ricordato.
 # v37 [07-12-2026] utente: "TU VEDI MA IO NON VEDO" -> scarti fra i brani troppo piccoli (stessi valori da un brano
 # all'altro). Approvati dall'utente: riverbero lungo 2,4/1,6/1,0 s, corto 1,2/0,9/0,6 s, aria (High) +1,5/+3/+5 dB
 # per ballata/media/veloce (aria = rispetto al +3 dell'utente: -1,5 / 0 / +2). Delay sempre a tempo col brano.
@@ -1940,6 +1943,7 @@ def apply():
         except Exception as e:
             _log('piano bar tono: %s' % e)
         self.__dict__['_regia242_fatta'] = False
+        self.__dict__['_pb242_finito'] = False
         self.__dict__['_lufs242'] = None
         path_prima = None
         try:
@@ -1972,7 +1976,7 @@ def apply():
             # v35: solo una scelta VERA (brano in corso, non dentro play/stop): il campo Ton rimesso a 0 a fine brano
             # non e' una scelta dell'utente
             if (pb_acceso() and cur and getattr(self, 'is_playing', False)
-                    and not self.__dict__.get('_pb242_zitto')):
+                    and not self.__dict__.get('_pb242_zitto') and not self.__dict__.get('_pb242_finito')):
                 _pb_ricordato(cur[0], int(semitoni))         # in piano bar il tono scelto resta per il brano
         except Exception:
             pass
@@ -2021,6 +2025,7 @@ def apply():
         setattr(S, '_o242_' + nome, o)
 
         def fz(self, *a, _o=o, **k):
+            self.__dict__['_pb242_finito'] = True            # v38: dal fade/stop al prossimo brano niente si ricorda
             _z242 = self.__dict__.get('_pb242_zitto', False)
             self.__dict__['_pb242_zitto'] = True
             try:
