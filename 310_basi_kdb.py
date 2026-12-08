@@ -1,6 +1,7 @@
 # 310 - basi kdb
 
-_VER = 2
+_VER = 3
+A_CALDO = True
 
 import ctypes
 import hashlib
@@ -171,6 +172,34 @@ def _cerca(query, limite=60):
 # ------------------------------------------------------------------ sincronia dal server
 _API = 'https://basi.karadom.it/api.php'
 _OGNI = 6 * 3600
+_MB_AL_SECONDO = 1.0
+
+
+def _suona():
+    try:
+        with open(os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'KaraDom',
+                               'studio_bridge.json'), 'r', encoding='utf-8') as f:
+            d = json.load(f)
+        return bool(d.get('playing')) and time.time() - float(d.get('ts', 0)) < 3
+    except Exception:
+        return False
+
+
+def _sfondo():
+    try:
+        k = ctypes.windll.kernel32
+        k.SetThreadPriority(k.GetCurrentThread(), 0x00010000)
+    except Exception:
+        pass
+
+
+def _attendi():
+    while _suona():
+        time.sleep(5)
+
+
+def _piano(n):
+    time.sleep(max(0.5, n / (_MB_AL_SECONDO * 1048576.0)))
 _SCHEMA = ('CREATE TABLE IF NOT EXISTS basi(id TEXT PRIMARY KEY, titolo TEXT, artista TEXT, durata_ms INTEGER, '
            'versione INTEGER, sha TEXT, dimensione INTEGER, dati BLOB);'
            'CREATE INDEX IF NOT EXISTS basi_cerca ON basi(artista, titolo);'
@@ -243,6 +272,7 @@ def sincronizza(api=None, cred=None, db=None):
     for i, b in remoto.items():
         if locali.get(i) == b['sha']:
             continue
+        _attendi()
         try:
             blob = _chiama('base', cred, i, timeout=300, api=api)
         except Exception as e:
@@ -255,6 +285,7 @@ def sincronizza(api=None, cred=None, db=None):
                      len(blob), sqlite3.Binary(blob)))
         con.commit()
         nuove += 1
+        _piano(len(blob))
     import base64
     sc = int(cat['scade'])
     for i, k in cat['chiavi'].items():
@@ -267,6 +298,7 @@ def sincronizza(api=None, cred=None, db=None):
 
 
 def _giro():
+    _sfondo()
     time.sleep(20)
     while True:
         try:
@@ -277,6 +309,30 @@ def _giro():
 
 
 # ------------------------------------------------------------------ apply
+def _rallenta_giro_vecchio():
+    for t in threading.enumerate():
+        if t.name != 'kdb-sincronia':
+            continue
+        g = getattr(getattr(t, '_target', None), '__globals__', None)
+        if not g or g.get('_p310_lento'):
+            continue
+        vera = g.get('_chiama')
+        if not vera:
+            continue
+
+        def lenta(azione, cred, id_base=None, timeout=60, api=None, _v=vera):
+            if azione != 'base':
+                return _v(azione, cred, id_base, timeout, api)
+            _sfondo()
+            _attendi()
+            r = _v(azione, cred, id_base, timeout, api)
+            _piano(len(r or b''))
+            return r
+        g['_chiama'] = lenta
+        g['_p310_lento'] = True
+        _p('scaricamento basi rallentato (1 MB/s, fermo mentre suona)')
+
+
 def apply():
     if _spenta() or not _versione_5312():
         return False
@@ -288,6 +344,10 @@ def apply():
         _p('moduli: %s' % e)
         return False
     if getattr(E, '_s310', 0) >= _VER:
+        return True
+    if getattr(E, '_s310', 0) >= 2:
+        _rallenta_giro_vecchio()
+        E._s310 = _VER
         return True
 
     # percorsi kdb:// "esistono" se la base e' nel DB
