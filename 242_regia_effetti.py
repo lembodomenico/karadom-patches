@@ -211,7 +211,7 @@ def effetti(m):
 
 
 # ------------------------------------------------------------------ 1) impostazione di partenza
-BASE = {"riverbero_db": -6.0, "corto_db": -8.0, "delay_db": -18.0, "presenza_db": 2.0}   # = il MINIMO per tutti i brani: il brano puo' solo aggiungere
+BASE = {"riverbero_db": -7.5, "corto_db": -9.5, "delay_db": -18.0, "presenza_db": 2.0}   # = il MINIMO per tutti i brani: il brano puo' solo aggiungere
 # [25-10-2026] utente: "bisogna dare l'effetto sempre per ogni brano, ovvio che devi dare equilibrio, ma il riverbero
 # ci deve essere come anche il delay; i riverberi sono di due tipi, vanno usati entrambi". Prima ne usavo UNO solo
 # (scelta mia, "due insieme impastano"): FX3 restava fermo. Ora il PRIMO riverbero = LUNGO (ambiente), il SECONDO =
@@ -648,7 +648,8 @@ def analizza(path, ffmpeg="ffmpeg", sr=11025):
 
 
 # ================================================================== aggancio a KaraDom
-_VER = 39
+_VER = 40
+# v40 [09-12-2026] utente: "sulla regia metti appena meno riverbero" -> mandate voce ai riverberi -1,5 dB (lungo -7,5, corto -9,5)
 # v39 [07-12-2026] utente: "MA LO DEVE FARE DA SOLO" -> ritorni degli effetti trovati a -inf/-55/-54 (scena o altro
 # programma): effetti mai sentiti. A ogni brano, se un ritorno di riverbero/delay e' spento o sotto RTN_MINIMO dB,
 # la regia lo riapre al suo valore (-3 riverberi, -6 delay). Un livello scelto a mano sopra il minimo resta com'e'.
