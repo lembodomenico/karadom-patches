@@ -231,7 +231,8 @@
     "310_basi_kdb.py",
     "311_mlive_sillabe.py",
     "316_numeri_scaletta.py",
-    "317_apostrofi_testo.py"
+    "317_apostrofi_testo.py",
+    "322_dj_bottone_schermo.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -465,6 +466,7 @@
     "310_basi_kdb.py": "e8eaa88403bb0960",
     "311_mlive_sillabe.py": "3d827485b4fa4eba",
     "316_numeri_scaletta.py": "d07d7a1b7c080526",
-    "317_apostrofi_testo.py": "3fd6f5b1b1940b52"
+    "317_apostrofi_testo.py": "3fd6f5b1b1940b52",
+    "322_dj_bottone_schermo.py": "382eee01a9a9058c"
   }
 }
