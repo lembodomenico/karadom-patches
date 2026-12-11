@@ -233,7 +233,8 @@
     "316_numeri_scaletta.py",
     "317_apostrofi_testo.py",
     "322_dj_bottone_schermo.py",
-    "323_dipendenze_per_versione.py"
+    "323_dipendenze_per_versione.py",
+    "326_dj_non_aspetta_mixxx.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -469,6 +470,7 @@
     "316_numeri_scaletta.py": "d07d7a1b7c080526",
     "317_apostrofi_testo.py": "3fd6f5b1b1940b52",
     "322_dj_bottone_schermo.py": "382eee01a9a9058c",
-    "323_dipendenze_per_versione.py": "146c9d14f6b56c93"
+    "323_dipendenze_per_versione.py": "146c9d14f6b56c93",
+    "326_dj_non_aspetta_mixxx.py": "d13601b925916418"
   }
 }
