@@ -234,7 +234,8 @@
     "317_apostrofi_testo.py",
     "322_dj_bottone_schermo.py",
     "323_dipendenze_per_versione.py",
-    "326_dj_non_aspetta_mixxx.py"
+    "326_dj_non_aspetta_mixxx.py",
+    "327_spia_video_aller.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -471,6 +472,7 @@
     "317_apostrofi_testo.py": "3fd6f5b1b1940b52",
     "322_dj_bottone_schermo.py": "382eee01a9a9058c",
     "323_dipendenze_per_versione.py": "146c9d14f6b56c93",
-    "326_dj_non_aspetta_mixxx.py": "d13601b925916418"
+    "326_dj_non_aspetta_mixxx.py": "d13601b925916418",
+    "327_spia_video_aller.py": "f5045b5016f7c43a"
   }
 }
