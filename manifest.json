@@ -232,8 +232,11 @@
     "311_mlive_sillabe.py",
     "316_numeri_scaletta.py",
     "317_apostrofi_testo.py",
+    "320_playlist_mai_tutto_il_disco.py",
+    "321_scatola_nera_sempre_attaccata.py",
     "322_dj_bottone_schermo.py",
     "323_dipendenze_per_versione.py",
+    "325_python_youtube_solo_se_serve.py",
     "326_dj_non_aspetta_mixxx.py",
     "327_spia_video_aller.py"
   ],
@@ -470,8 +473,11 @@
     "311_mlive_sillabe.py": "3d827485b4fa4eba",
     "316_numeri_scaletta.py": "d07d7a1b7c080526",
     "317_apostrofi_testo.py": "3fd6f5b1b1940b52",
+    "320_playlist_mai_tutto_il_disco.py": "be715b1d79a8c8ae",
+    "321_scatola_nera_sempre_attaccata.py": "54b710f780783106",
     "322_dj_bottone_schermo.py": "382eee01a9a9058c",
     "323_dipendenze_per_versione.py": "146c9d14f6b56c93",
+    "325_python_youtube_solo_se_serve.py": "b8e2938fe56b390f",
     "326_dj_non_aspetta_mixxx.py": "d13601b925916418",
     "327_spia_video_aller.py": "f5045b5016f7c43a"
   }
