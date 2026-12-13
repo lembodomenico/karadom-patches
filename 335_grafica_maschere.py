@@ -3,7 +3,7 @@
 import os
 import sys
 
-_VER = 14
+_VER = 15
 A_CALDO = False
 
 
@@ -1180,6 +1180,9 @@ def _alt_campi(b):
     pan = getattr(b.master, 'master', None)
     vicini = campi(pan, []) if pan is not None else []
     riga = [c for c in vicini if c.winfo_rooty() <= y <= c.winfo_rooty() + c.winfo_height()]
+    fuori = [c for c in riga if c.master is not b.master]
+    if fuori:
+        riga = fuori
     if riga:
         x = b.winfo_rootx() + b.winfo_width() // 2
 
@@ -1308,7 +1311,7 @@ def _tasto_tondo(b):
     b.bind('<Enter>', lambda e=None: sopra(True), add='+')
     b.bind('<Leave>', lambda e=None: sopra(False), add='+')
     b._g335ridisegna = disegna
-    b.bind('<Map>', lambda e=None: b.after(400, misura), add='+')
+    b.bind('<Map>', lambda e=None: (b.after_idle(misura), b.after(400, misura)), add='+')
 
     def stretto(_e=None):
         try:
@@ -1322,6 +1325,7 @@ def _tasto_tondo(b):
         except Exception:
             pass
     b.bind('<Configure>', stretto, add='+')
+    b.after_idle(misura)
     b.after(600, misura)
     b.after(3000, misura)
     vecchio = b.__dict__.pop('_g335_riquadro', None)
