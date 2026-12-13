@@ -1,5 +1,5 @@
 # 347 - Convertitore video karaoke NUOVO: finestra moderna, MP3 e MIDI, stile delle demo YouTube e tante scelte
-_VER = 5
+_VER = 6
 A_CALDO = True
 
 import os
@@ -25,7 +25,7 @@ _LOOK = dict(font='Bahnschrift', grassetto='1', maiuscolo='1', righe='5', posizi
 _BASE = dict(_LOOK, stile='notte', dim='100', sillaba_auto='1', intestazione='1', file_sfondo='', scuro='20', sfoca='0',
              formato='1080', fps='30', qualita='normale', durata='intero', audio='brano', anticipo='0', da='', a='',
              logo_file='', scritta='', entrata_file='', entrata_testo='', testo_finale='Grazie per aver cantato!', codifica='h264', dissolvenza='1',
-             srt='0', lrc_out='0', tono='0', velocita='100', normalizza='0', abr='256')
+             srt='0', lrc_out='0', tono='0', velocita='100', normalizza='0', abr='256', banco='', muto4='1')
 
 _STILI = (
     ('notte', 'Notte KaraDom', 'come le demo su YouTube', dict(_LOOK)),
@@ -362,23 +362,61 @@ def _leggi(path):
     return dict(sill=sill, art=art, tit=tit, cop=cop, dur=_durata(path), guida=_guida_di(path), fonte=fonte)
 
 
-def _midi_in_mp3(midi, mp3, prog, log, tieni):
+def _banchi():
     import moduli.midi_mp3_exporter as ME
-    sf = ME._find_soundfont()
-    soft = False
+    out, visti = [], set()
+
+    def metti(p, nome):
+        if p and os.path.isfile(p) and os.path.normcase(os.path.abspath(p)) not in visti:
+            visti.add(os.path.normcase(os.path.abspath(p)))
+            out.append((p, nome))
     try:
-        if ME._expander_software_attivo():
-            from moduli.database import Database
-            banco = Database.get_config('exp_banco_path', '') or ''
-            if banco and os.path.isfile(banco):
-                sf = banco
-            soft = True
+        from moduli.database import Database
+        b = Database.get_config('exp_banco_path', '') or ''
+        metti(b, _t('Expander') + ': ' + os.path.splitext(os.path.basename(b))[0])
+        b = Database.get_config('soundfont_path', '') or ''
+        metti(b, os.path.splitext(os.path.basename(b))[0])
     except Exception:
         pass
+    try:
+        for cart in ME._cartelle_soundfont():
+            try:
+                for f in sorted(os.listdir(str(cart))):
+                    if f.lower().endswith(('.sf2', '.sf3')):
+                        metti(os.path.join(str(cart), f), os.path.splitext(f)[0])
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return out
+
+
+def _midi_in_mp3(midi, mp3, prog, log, tieni, o=None):
+    import moduli.midi_mp3_exporter as ME
+    o = o or {}
+    sf = ME._find_soundfont()
+    soft = False
+    scelto = o.get('banco') or ''
+    try:
+        from moduli.database import Database
+        exp = Database.get_config('exp_banco_path', '') or ''
+        if scelto and os.path.isfile(scelto):
+            sf = scelto
+            soft = bool(exp) and os.path.normcase(os.path.abspath(exp)) == os.path.normcase(os.path.abspath(scelto))
+        elif ME._expander_software_attivo():
+            if exp and os.path.isfile(exp):
+                sf = exp
+            soft = True
+    except Exception:
+        if scelto and os.path.isfile(scelto):
+            sf = scelto
     if not sf:
         raise RuntimeError(_t("Nessun suono per il MIDI: scegli un SoundFont o l'expander nel Mixer"))
+    muti = [3] if o.get('muto4') == '1' else []
+    log('[347] MIDI: banco %s%s' % (os.path.basename(sf), ', canale 4 tolto' if muti else ''))
     ex = ME.MidiMp3Exporter(midi, mp3, sf, bitrate_kbps=320, enhance=True,
-                            progress_callback=lambda v, t='': prog(v), log_callback=log, soft_fx=soft)
+                            progress_callback=lambda v, t='': prog(v), log_callback=log, soft_fx=soft,
+                            muted_channels=muti)
     tieni(ex)
     ex.run()
 
@@ -1623,10 +1661,10 @@ def _produci(o, sorgente, cartella, prog, log, fermo, registra, suona):
     try:
         audio = sorgente
         if _midi(sorgente):
-            prog(1, _t('Creo l\'audio del MIDI con i suoni del Mixer...'))
+            prog(1, _t('Creo l\'audio del MIDI...'))
             audio = os.path.join(td, 'midi.mp3')
-            _midi_in_mp3(sorgente, audio, lambda v: prog(1 + 24 * v / 100.0, _t('Creo l\'audio del MIDI con i suoni del Mixer...')),
-                         log, registra)
+            _midi_in_mp3(sorgente, audio, lambda v: prog(1 + 24 * v / 100.0, _t('Creo l\'audio del MIDI...')),
+                         log, registra, o)
             if fermo():
                 raise RuntimeError('annullata')
             info = _leggi(audio)
@@ -2402,6 +2440,33 @@ class _Finestra(object):
         self._spunta(r, 'normalizza', _t('Volume come piace a YouTube (-14 LUFS)')).pack(side='left')
         r = self._riga(d, _t('Qualita\' audio'))
         self._seg(r, 'abr', (('192', '192 kbps'), ('256', '256 kbps'), ('320', '320 kbps'))).pack(side='left')
+        tk.Frame(d, bg=C['bordo'], height=1).pack(fill='x', pady=S(8))
+        tk.Label(d, text=_t('Solo per i MIDI'), bg=C['card'], fg=C['dim'], font=self._f(9, 'bold'), anchor='w').pack(fill='x')
+        r = self._riga(d, _t('Banco suoni'))
+        voci = [('', _t('Come nel Mixer'))] + _banchi()
+        if self.o.get('banco') and self.o['banco'] not in dict(voci):
+            voci.append((self.o['banco'], os.path.splitext(os.path.basename(self.o['banco']))[0]))
+        self.m_banco = self._menu(r, 'banco', voci, largh=30)
+        self.m_banco.pack(side='left')
+        self._btn(r, _t('Sfoglia'), C['blu'], self._scegli_banco).pack(side='left', padx=(S(6), 0))
+        r = self._riga(d, _t('Canale 4'))
+        self._spunta(r, 'muto4', _t('Togli il canale 4 (la melodia che fa da guida)')).pack(side='left')
+
+    def _scegli_banco(self):
+        from tkinter import filedialog
+        f = filedialog.askopenfilename(parent=self.win, filetypes=[(_t('Banco suoni'), '*.sf2 *.sf3'), (_t('Tutti'), '*.*')])
+        if f:
+            nome = os.path.splitext(os.path.basename(f))[0]
+            mb = self.m_banco
+            if f not in dict(mb._voci):
+                mb._voci = list(mb._voci) + [(f, nome)]
+
+                def scegli(v=f, t=nome):
+                    mb.config(text=t + '   \u25BE')
+                    self._cambia('banco', v)
+                mb.nametowidget(mb['menu']).add_command(label=nome, command=scegli)
+            mb.config(text=nome + '   \u25BE')
+            self._cambia('banco', f)
 
     def _mostra_entrata(self):
         s = self.o.get('entrata', 'nessuna')
@@ -2473,7 +2538,8 @@ class _Finestra(object):
             self._anteprima_dopo(50)
             return
         self.info = info
-        fonte = {'sylt': _t('testo SYLT'), 'lrc': _t('testo dal file LRC'), 'midi': _t('MIDI: audio con i suoni del Mixer')}
+        fonte = {'sylt': _t('testo SYLT'), 'lrc': _t('testo dal file LRC'), 'midi': (_t('MIDI: audio col banco') + ' ' + os.path.splitext(os.path.basename(self.o['banco']))[0])
+                 if self.o.get('banco') else _t('MIDI: audio con i suoni del Mixer')}
         dur = info.get('dur') or 0
         testo = '\u2714  %s  \u00B7  %d %s  \u00B7  %d:%02d  \u00B7  %s' % (
             (' - '.join(x for x in (info.get('art'), info.get('tit')) if x) or os.path.basename(f)),
