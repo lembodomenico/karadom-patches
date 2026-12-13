@@ -66,13 +66,15 @@ def _spenta():
 
 _PC_IN_PIU = ('LAPTOP-G5440392',)
 
+_LICENZE_SI = (('domenico', 'lembo'), ('marco', 'corradini'))
+
 
 def _titolare_licenza():
     try:
         from moduli.licensing import load_license
         d = load_license() or {}
         return (str(d.get('nome', '')).strip().lower(),
-                str(d.get('cognome', '')).strip().lower()) == ('domenico', 'lembo')
+                str(d.get('cognome', '')).strip().lower()) in _LICENZE_SI
     except Exception:
         return False
 
