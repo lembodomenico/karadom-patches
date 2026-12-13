@@ -3,7 +3,7 @@
 import os
 import sys
 
-_VER = 13
+_VER = 14
 A_CALDO = False
 
 
@@ -730,6 +730,10 @@ def _barra_alta(self):
                     if corn is not None and w.master is corn and getattr(w, '_g335t', False):
                         corn.configure(bg=fondo, highlightthickness=0, bd=0)
                         w.pack_configure(padx=0, pady=0)
+                        try:
+                            corn.pack_configure(fill='y')
+                        except Exception:
+                            pass
         except Exception:
             pass
         for c in w.winfo_children():
@@ -1175,9 +1179,15 @@ def _alt_campi(b):
     y = b.winfo_rooty() + b.winfo_height() // 2
     pan = getattr(b.master, 'master', None)
     vicini = campi(pan, []) if pan is not None else []
-    riga = [c.winfo_height() for c in vicini if c.winfo_rooty() <= y <= c.winfo_rooty() + c.winfo_height()]
+    riga = [c for c in vicini if c.winfo_rooty() <= y <= c.winfo_rooty() + c.winfo_height()]
     if riga:
-        return min(riga)
+        x = b.winfo_rootx() + b.winfo_width() // 2
+
+        def dist(c):
+            x0 = c.winfo_rootx()
+            x1 = x0 + c.winfo_width()
+            return 0 if x0 <= x <= x1 else min(abs(x - x0), abs(x - x1))
+        return min(riga, key=dist).winfo_height()
     if vicini:
         c = min(vicini, key=lambda c: abs(c.winfo_rooty() - y))
         return c.winfo_height()
@@ -1219,7 +1229,7 @@ def _tasto_tondo(b):
             h = _alt_campi(b)
             nuovo = max(stato['base'], min(h, 64)) if h else stato['base']
             ah, aw = b.winfo_height(), b.winfo_width()
-            if 10 < ah < min(nuovo, stato['lato']):
+            if 10 < ah < min(nuovo, stato['lato']) and len(b.master.winfo_children()) == 1 and b.winfo_viewable():
                 stato['tetto'] = ah
             if stato.get('tetto'):
                 nuovo = min(nuovo, stato['tetto'])
