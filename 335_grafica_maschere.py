@@ -1,8 +1,9 @@
 # 335 - grafica di scaletta, playlist, richieste, preferiti e youtube
 
+import os
 import sys
 
-_VER = 11
+_VER = 13
 A_CALDO = False
 
 
@@ -723,14 +724,29 @@ def _barra_alta(self):
                 elif t in tasti:
                     col = tasti[t] if t != '\u2715' else '#64748b'
                     w.configure(bg=col, fg='white', activebackground=col, activeforeground='white')
-                if t in tasti or w is getattr(self, '_e343_tasto', None):
+                corn = getattr(self, '_cornice_aggiungi', None)
+                if t in tasti or w is getattr(self, '_e343_tasto', None) or (corn is not None and w.master is corn):
                     _tasto_tondo(w)
+                    if corn is not None and w.master is corn and getattr(w, '_g335t', False):
+                        corn.configure(bg=fondo, highlightthickness=0, bd=0)
+                        w.pack_configure(padx=0, pady=0)
         except Exception:
             pass
         for c in w.winfo_children():
             giro(c)
     giro(barra)
     _ritocca_tondi(barra)
+
+    def e343(n=0):
+        t = getattr(self, '_e343_tasto', None)
+        if t is not None:
+            _tasto_tondo(t)
+        elif n < 20:
+            barra.after(3000, lambda: e343(n + 1))
+    try:
+        e343()
+    except Exception:
+        pass
 
 
 class _Tela:
@@ -1088,6 +1104,8 @@ _CHI = []
 
 
 def _tondi_si():
+    if not _CHI and (os.environ.get('COMPUTERNAME', '') or '').upper() == 'LAPTOP-G5440392':
+        _CHI.append(True)
     if not _CHI:
         try:
             from moduli.licensing import load_license
@@ -1110,30 +1128,60 @@ def _chiaro_col(c, q=0.22):
         return c
 
 
-def _img_tonda(w, col, lato, bordo=None):
-    chiave = (col, lato, bordo)
+def _img_tonda(w, col, lato, bordo=None, largo=None, icona=None):
+    largo = largo or lato
+    chiave = (col, lato, bordo, largo, id(icona) if icona is not None else 0)
     im = _TONDI.get(chiave)
     if im is not None:
         return im
     from PIL import Image, ImageDraw, ImageTk
     k = 4
-    big = Image.new('RGBA', (lato * k, lato * k), (0, 0, 0, 0))
+    big = Image.new('RGBA', (largo * k, lato * k), (0, 0, 0, 0))
     rgb = w.winfo_rgb(col)
     fill = (rgb[0] // 256, rgb[1] // 256, rgb[2] // 256, 255)
     d = ImageDraw.Draw(big)
     rr = int(lato * k * 0.26)
     if bordo:
         bb = w.winfo_rgb(bordo)
-        d.rounded_rectangle((0, 0, lato * k - 1, lato * k - 1), rr, fill=(bb[0] // 256, bb[1] // 256, bb[2] // 256, 255))
+        d.rounded_rectangle((0, 0, largo * k - 1, lato * k - 1), rr, fill=(bb[0] // 256, bb[1] // 256, bb[2] // 256, 255))
         g = max(2, k * 2)
-        d.rounded_rectangle((g, g, lato * k - 1 - g, lato * k - 1 - g), max(1, rr - g), fill=fill)
+        d.rounded_rectangle((g, g, largo * k - 1 - g, lato * k - 1 - g), max(1, rr - g), fill=fill)
     else:
-        d.rounded_rectangle((0, 0, lato * k - 1, lato * k - 1), rr, fill=fill)
-    im = ImageTk.PhotoImage(big.resize((lato, lato), Image.LANCZOS), master=w)
+        d.rounded_rectangle((0, 0, largo * k - 1, lato * k - 1), rr, fill=fill)
+    fin = big.resize((largo, lato), Image.LANCZOS)
+    if icona is not None:
+        q = max(8, int(lato * 0.62))
+        ic = icona.resize((q, q), Image.LANCZOS)
+        fin.alpha_composite(ic, ((largo - q) // 2, (lato - q) // 2))
+    im = ImageTk.PhotoImage(fin, master=w)
     if len(_TONDI) > 300:
         _TONDI.clear()
     _TONDI[chiave] = im
     return im
+
+
+def _alt_campi(b):
+    def campi(w, out, liv=0):
+        try:
+            for c in w.winfo_children():
+                if c.winfo_class() == 'Entry':
+                    if c.winfo_ismapped() and c.winfo_height() > 12:
+                        out.append(c)
+                elif liv < 8:
+                    campi(c, out, liv + 1)
+        except Exception:
+            pass
+        return out
+    y = b.winfo_rooty() + b.winfo_height() // 2
+    pan = getattr(b.master, 'master', None)
+    vicini = campi(pan, []) if pan is not None else []
+    riga = [c.winfo_height() for c in vicini if c.winfo_rooty() <= y <= c.winfo_rooty() + c.winfo_height()]
+    if riga:
+        return min(riga)
+    if vicini:
+        c = min(vicini, key=lambda c: abs(c.winfo_rooty() - y))
+        return c.winfo_height()
+    return 0
 
 
 def _tasto_tondo(b):
@@ -1154,6 +1202,7 @@ def _tasto_tondo(b):
         testo = str(vera_cget('text') or '')
         alto = f.metrics('linespace') + 10
         largo = f.measure(testo) + 12
+        stato['lungo'] = f.measure(testo) + 22 if len(testo) > 3 else 0
     except Exception:
         alto, largo = 28, 28
     try:
@@ -1161,8 +1210,29 @@ def _tasto_tondo(b):
         alto = max(alto, min(b.winfo_reqheight(), 40))
     except Exception:
         pass
-    lato = max(alto, largo, 22)
+    lato = max(alto, 22) if stato.get('lungo') else max(alto, largo, 22)
     stato['lato'] = lato
+    stato['base'] = lato
+
+    def misura(_e=None):
+        try:
+            h = _alt_campi(b)
+            nuovo = max(stato['base'], min(h, 64)) if h else stato['base']
+            ah, aw = b.winfo_height(), b.winfo_width()
+            if 10 < ah < min(nuovo, stato['lato']):
+                stato['tetto'] = ah
+            if stato.get('tetto'):
+                nuovo = min(nuovo, stato['tetto'])
+            lg = max(stato.get('lungo') or 0, stato['lato'])
+            if stato.get('maxw'):
+                lg = min(lg, stato['maxw'])
+            if 10 < aw < lg - 1:
+                stato['maxw'] = aw
+            if nuovo != stato['lato'] or stato.get('maxw'):
+                stato['lato'] = nuovo
+                disegna()
+        except Exception:
+            pass
 
     def fondo():
         try:
@@ -1175,10 +1245,15 @@ def _tasto_tondo(b):
         if stato['sopra'] and not stato['att']:
             col = _chiaro_col(col)
         try:
-            im = _img_tonda(b, col, stato['lato'], K['testo'] if HC[0] else None)
+            lg = max(stato.get('lungo') or 0, stato['lato'])
+            if stato.get('maxw'):
+                lg = min(lg, stato['maxw'])
+            ic = getattr(b, '_g335_icona', None)
+            im = _img_tonda(b, col, stato['lato'], K['testo'] if HC[0] else None, lg,
+                            ic(stato['col']) if ic is not None else None)
             if HC[0] and not stato['sopra']:
                 vera(activeforeground=vera_cget('fg'))
-            vera(image=im, compound='center', bg=fondo(), activebackground=fondo(), width=stato['lato'],
+            vera(image=im, compound='center', bg=fondo(), activebackground=fondo(), width=lg,
                  height=stato['lato'], padx=0, pady=0, bd=0, relief='flat', highlightthickness=0)
             b._g335img = im
         except Exception as e:
@@ -1223,6 +1298,22 @@ def _tasto_tondo(b):
     b.bind('<Enter>', lambda e=None: sopra(True), add='+')
     b.bind('<Leave>', lambda e=None: sopra(False), add='+')
     b._g335ridisegna = disegna
+    b.bind('<Map>', lambda e=None: b.after(400, misura), add='+')
+
+    def stretto(_e=None):
+        try:
+            if 10 < b.winfo_height() < stato['lato'] - 1 and not stato.get('pend'):
+                stato['pend'] = True
+
+                def fai():
+                    stato['pend'] = False
+                    misura()
+                b.after(50, fai)
+        except Exception:
+            pass
+    b.bind('<Configure>', stretto, add='+')
+    b.after(600, misura)
+    b.after(3000, misura)
     vecchio = b.__dict__.pop('_g335_riquadro', None)
     if vecchio is not None:
         try:

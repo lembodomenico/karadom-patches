@@ -5,7 +5,7 @@ import sys
 import threading
 import time
 
-_VER = 3
+_VER = 4
 A_CALDO = True
 
 
@@ -429,6 +429,31 @@ def _senza_blu(e, via):
         pass
 
 
+_ICONA = {}
+_ICONA_B64 = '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'
+
+
+def _icona(col):
+    from PIL import Image
+    import io, base64
+    if not _ICONA:
+        im = Image.open(io.BytesIO(base64.b64decode(_ICONA_B64))).convert('RGBA')
+        _ICONA['off'] = im
+        bianca = Image.new('RGBA', im.size, (255, 255, 255, 0))
+        bianca.putalpha(im.getchannel('A'))
+        _ICONA['on'] = bianca
+    return _ICONA['on'] if str(col).lower() == _ARANCIO.lower() else _ICONA['off']
+
+
+def _icona_tk(b, col):
+    from PIL import Image, ImageTk
+    lato = 26
+    im = _icona(col).resize((int(lato * 0.75), int(lato * 0.75)), Image.LANCZOS)
+    tki = ImageTk.PhotoImage(im, master=b)
+    b._e343_img = tki
+    b.config(image=tki, compound='center', width=lato, height=lato)
+
+
 def _disegna_tasto(lib):
     b = getattr(lib, '_e343_tasto', None)
     if b is None:
@@ -445,6 +470,8 @@ def _disegna_tasto(lib):
         on = bool(getattr(lib, '_e343_acceso', False))
         b.config(bg=_ARANCIO if on else '#3a3a3a', fg='white' if on else '#bbbbbb',
                  activebackground=_ARANCIO if on else '#4a4a4a')
+        if not getattr(b, '_g335t', False):
+            _icona_tk(b, _ARANCIO if on else '#3a3a3a')
     except Exception as e:
         _log('tasto: %s' % e)
 
@@ -479,10 +506,11 @@ def _metti_tasto(lib):
             pass
 
     try:
-        F = lib._F('Arial', 12, 'bold')
+        F = lib._F('Arial', 10, 'bold')
     except Exception:
-        F = ('Arial', 12, 'bold')
-    b = tk.Button(e.master, text='E', font=F, relief='flat', cursor='hand2', width=2, bd=0, command=clic)
+        F = ('Arial', 10, 'bold')
+    b = tk.Button(e.master, text='', font=F, relief='flat', cursor='hand2', bd=0, padx=0, pady=0, command=clic)
+    b._g335_icona = _icona
     e.bind('<FocusIn>', lambda _ev: _senza_blu(e, _attivo(lib)), add='+')
     lib._e343_tasto = b
     try:
