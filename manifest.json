@@ -238,7 +238,8 @@
     "323_dipendenze_per_versione.py",
     "325_python_youtube_solo_se_serve.py",
     "326_dj_non_aspetta_mixxx.py",
-    "327_spia_video_aller.py"
+    "327_spia_video_aller.py",
+    "328_playlist_cartelle_giganti.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -450,7 +451,7 @@
     "288_monitor_pubblico_segue.py": "7d01cab00f7f2c85",
     "289_entrata_prima_degli_mp3.py": "93fdcc270314fa0e",
     "290_preferiti_come_explorer.py": "192306b0d8b0c0a8",
-    "291_trova_brano_ovunque.py": "f7ca013de75c12f7",
+    "291_trova_brano_ovunque.py": "5549804d029272d7",
     "292_tag_cantanti_colorati.py": "02781d4c50b2ad6e",
     "293_titolo_in_alto.py": "5b7f746c8dff5c8c",
     "294_autonext_fine_vera.py": "79f9d4c2ca069290",
@@ -479,6 +480,7 @@
     "323_dipendenze_per_versione.py": "146c9d14f6b56c93",
     "325_python_youtube_solo_se_serve.py": "b8e2938fe56b390f",
     "326_dj_non_aspetta_mixxx.py": "d13601b925916418",
-    "327_spia_video_aller.py": "f5045b5016f7c43a"
+    "327_spia_video_aller.py": "f5045b5016f7c43a",
+    "328_playlist_cartelle_giganti.py": "8c4ff564b8c72e64"
   }
 }
