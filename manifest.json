@@ -240,7 +240,9 @@
     "326_dj_non_aspetta_mixxx.py",
     "327_spia_video_aller.py",
     "328_playlist_cartelle_giganti.py",
-    "333_suggerimenti_righe_sopra.py"
+    "333_suggerimenti_righe_sopra.py",
+    "334_riga_sotto_scaletta.py",
+    "335_grafica_maschere.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -483,6 +485,8 @@
     "326_dj_non_aspetta_mixxx.py": "d13601b925916418",
     "327_spia_video_aller.py": "f5045b5016f7c43a",
     "328_playlist_cartelle_giganti.py": "8c4ff564b8c72e64",
-    "333_suggerimenti_righe_sopra.py": "1a4582e1e94e4cdc"
+    "333_suggerimenti_righe_sopra.py": "1a4582e1e94e4cdc",
+    "334_riga_sotto_scaletta.py": "73794f659f2771d9",
+    "335_grafica_maschere.py": "fe1369741dfb3364"
   }
 }
