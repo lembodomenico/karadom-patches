@@ -1,5 +1,5 @@
 # 347 - Convertitore video karaoke NUOVO: finestra moderna, MP3 e MIDI, stile delle demo YouTube e tante scelte
-_VER = 4
+_VER = 5
 A_CALDO = True
 
 import os
@@ -304,6 +304,7 @@ def _tag(path):
         a, b = '', nome
     art, tit = (art or a).strip(), (tit or b).strip()
     tit = re.sub(r'\s+\d+$', '', tit)
+    tit = re.sub(r'(?:\s+(?:m-?live|mlive|ok|ss|base|midi|kar|karaoke|mbase|mid))+\s*$', '', tit, flags=re.I).strip() or tit
     return art, tit, cop
 
 
@@ -382,7 +383,35 @@ def _midi_in_mp3(midi, mp3, prog, log, tieni):
     ex.run()
 
 
-def _righe(ev, o, maxc):
+def _intestazione_via(righe, info):
+    norm = lambda x: re.sub(r'[^a-z0-9]', '', x.lower())
+    nomi = [norm(info.get('tit') or ''), norm(info.get('art') or '')]
+    nomi = [n for n in nomi if len(n) >= 3]
+    segni = re.compile(r'rights|reserved|\(c\)|\u00a9|copyright|m-?live|www\.|http|\.com\b|\.it\b|edizioni|'
+                       r'arrangiat|realizzat|\bby\b.*\d|\d{4}.*\bby\b|\bsrl\b|\bs\.r\.l|publishing|\bltd\b|\binc\b|gmbh|'
+                       r'\brecords\b|\bemi\b|universal music|sony music|warner|\bbmg\b|\bsugar\b|'
+                       r'^\s*(?:sincro|sync|synchro|testo|base|arr\.?|midi|realizzazione)?\s*by\s+[\w.&\'-]+(?:\s+[\w.&\'-]+)?\s*$', re.I)
+    tolte = 0
+    while righe and tolte < 16:
+        t = ''.join(x[0] for x in righe[0]).strip()
+        n = norm(t)
+        if not n:
+            righe = righe[1:]
+            continue
+        tra = re.fullmatch(r'["\'\u201c\u201d\u00ab(\[].*["\'\u201c\u201d\u00bb)\]]', t) is not None
+        virg = re.search(r'["\u201c\u201d\u00ab\u00bb()\[\]]', t) is not None
+        dentro = virg and any((len(n) >= 4 and n in m) or (len(m) >= 4 and m in n) for m in nomi)
+        presto = righe[0][0][1] < 2500
+        muto = re.fullmatch(r'\(?\s*(?:instrumental|strumentale|intro|music|musica)\s*\)?', t, re.I) is not None
+        if tra or dentro or presto or muto or segni.search(t):
+            righe = righe[1:]
+            tolte += 1
+            continue
+        break
+    return righe
+
+
+def _righe(ev, o, maxc, info=None):
     maiu = o['maiuscolo'] == '1'
     righe, cur = [], []
     for t, ms in ev:
@@ -409,6 +438,8 @@ def _righe(ev, o, maxc):
         if s[2] <= s[1]:
             s[2] = s[1] + 1
     vuota = lambda r: not re.sub(r'[-_=*~.\s]', '', ''.join(s[0] for s in r))
+    if o.get('cartello') == '1' and info:
+        righe = _intestazione_via(righe, info)
     if o['intestazione'] != '1':
         for i, r in enumerate(righe[:9]):
             if vuota(r) and ''.join(s[0] for s in r).strip():
@@ -773,7 +804,7 @@ class _Video(object):
             self.y0 = H * (0.76 if o['onda'] == '1' else 0.84) - (n - 1 - self.centro) * passo
         self.ingr = 0.15 if o['ingrandisci'] == '1' and o['cambio'] != 'pagine' else 0.0
         f = _font(o['font'], fp, o['grassetto'] == '1')
-        self.righe = [_Riga(r, f, o, k, W) for r in _righe(ev, o, maxc)]
+        self.righe = [_Riga(r, f, o, k, W) for r in _righe(ev, o, maxc, info)]
         self.cambi = []
         for i in range(1, len(self.righe)):
             fine = self.righe[i - 1].t1 + 400
