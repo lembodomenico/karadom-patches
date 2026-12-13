@@ -3,7 +3,7 @@
 import os
 import sys
 
-_VER = 15
+_VER = 16
 A_CALDO = False
 
 
@@ -741,12 +741,14 @@ def _barra_alta(self):
     giro(barra)
     _ritocca_tondi(barra)
 
+    self._g335_tondo = _tasto_tondo
+
     def e343(n=0):
         t = getattr(self, '_e343_tasto', None)
         if t is not None:
             _tasto_tondo(t)
-        elif n < 20:
-            barra.after(3000, lambda: e343(n + 1))
+        elif n < 100:
+            barra.after(300, lambda: e343(n + 1))
     try:
         e343()
     except Exception:
@@ -1190,10 +1192,14 @@ def _alt_campi(b):
             x0 = c.winfo_rootx()
             x1 = x0 + c.winfo_width()
             return 0 if x0 <= x <= x1 else min(abs(x - x0), abs(x - x1))
-        return min(riga, key=dist).winfo_height()
-    if vicini:
-        c = min(vicini, key=lambda c: abs(c.winfo_rooty() - y))
-        return c.winfo_height()
+        h = min(riga, key=dist).winfo_height()
+        try:
+            b.winfo_toplevel()._g335_alt = h
+        except Exception:
+            pass
+        return h
+    if getattr(b, '_g335_icona', None) is not None:
+        return getattr(b.winfo_toplevel(), '_g335_alt', 0)
     return 0
 
 
@@ -1224,6 +1230,8 @@ def _tasto_tondo(b):
     except Exception:
         pass
     lato = max(alto, 22) if stato.get('lungo') else max(alto, largo, 22)
+    if getattr(b, '_g335_icona', None) is not None:
+        lato = max(lato, min(getattr(b.winfo_toplevel(), '_g335_alt', 0), 64))
     stato['lato'] = lato
     stato['base'] = lato
 

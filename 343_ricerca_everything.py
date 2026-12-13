@@ -5,7 +5,7 @@ import sys
 import threading
 import time
 
-_VER = 4
+_VER = 5
 A_CALDO = True
 
 
@@ -447,7 +447,7 @@ def _icona(col):
 
 def _icona_tk(b, col):
     from PIL import Image, ImageTk
-    lato = 26
+    lato = max(26, min(int(getattr(b.winfo_toplevel(), '_g335_alt', 0) or 0), 64))
     im = _icona(col).resize((int(lato * 0.75), int(lato * 0.75)), Image.LANCZOS)
     tki = ImageTk.PhotoImage(im, master=b)
     b._e343_img = tki
@@ -513,6 +513,12 @@ def _metti_tasto(lib):
     b._g335_icona = _icona
     e.bind('<FocusIn>', lambda _ev: _senza_blu(e, _attivo(lib)), add='+')
     lib._e343_tasto = b
+    tondo = getattr(lib, '_g335_tondo', None)
+    if tondo is not None:
+        try:
+            tondo(b)
+        except Exception:
+            pass
     try:
         from moduli.libreria_widgets import add_tooltip
         add_tooltip(b, _t("Everything: acceso (arancio) = il campo cerca con Everything i file audio e video nei dischi scelti in Opzioni; "
