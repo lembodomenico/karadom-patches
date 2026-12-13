@@ -2,7 +2,7 @@
 
 import sys
 
-_VER = 8
+_VER = 11
 A_CALDO = False
 
 
@@ -33,10 +33,6 @@ HC = [False]
 
 
 def _imposta_contrasto():
-    """[12-12-2026] Utente: "mantieni la compatibilita' con il contrasto elevato per persone ipovedenti".
-    Se Windows e' in CONTRASTO ELEVATO (stesso rilevamento del tema di KaraDom, moduli/theme.py) niente colori
-    scuri inventati: testo, fondo, tasti e selezione prendono i COLORI DI SISTEMA scelti dall'utente in Windows;
-    la riga selezionata ha anche un bordo spesso tutto intorno e una barra larga, quella che canta una barra larga."""
     global C_RIGA, C_SEL, C_SEL_BAR, C_CANTA, C_CANTA_BAR, C_TASTO, C_TASTO_BORDO, C_INTEST, C_INTEST_TXT
     try:
         from moduli.theme import Theme
@@ -66,7 +62,6 @@ def _imposta_contrasto():
 
 
 class _Scuri(tuple):
-    """[12-12] 'in vecchi' = qualsiasi fondo NERO o quasi (non una lista fissa: KaraDom ne usa tanti)."""
     def __contains__(self, c):
         if tuple.__contains__(self, c):
             return True
@@ -81,7 +76,6 @@ class _Scuri(tuple):
 
 
 def _spenta():
-    """Interruttore patch_335=0, letto al massimo ogni 10 s (non a ogni riga disegnata)."""
     import time
     if time.monotonic() - _SP[0] < 10.0:
         return _SP[1]
@@ -174,7 +168,6 @@ def _orfani(self):
 
 
 def _sfondi(self):
-    """Dopo selezione/deselezione (o quando cambia il brano che canta): solo colori, un comando per riga."""
     cv = self._sc_cv
     cv.delete('g335bar')
     sel = getattr(self, 'selected_riga_index', -1)
@@ -199,9 +192,6 @@ def _sfondi(self):
 
 
 class _FontRicorda:
-    """Il carattere con cui la scaletta accorcia i titoli lunghi: ogni misura si fa UNA volta e poi si ricorda.
-    Prima a ogni ridisegno ogni titolo veniva rimisurato ~70 volte (ricerca della lunghezza giusta): 28 ms su
-    60 righe. Il risultato e' identico (stesso carattere, stessa misura), cambia solo che non si rifa'."""
 
     def __init__(self, f):
         self._f = f
@@ -228,8 +218,6 @@ class _FontRicorda:
 
 
 def _veloce(self, fn, *a, **k):
-    """Accelera il disegno di sempre senza cambiarne il risultato: misure dei titoli ricordate, posizioni delle
-    colonne lette una volta per ridisegno (prima: tre letture di posizione sullo schermo per OGNI riga)."""
     try:
         import tkinter.font as tkfont
         f = getattr(self, '_sc_brano_font', None)
@@ -296,6 +284,8 @@ def _intercetta(self, fn, *a, **k):
                 if act in ICONE:
                     o['fill'] = PIENI[act]
                     o['outline'] = C_TASTO_BORDO if HC[0] else PIENI[act]
+                    if _tondi_si():
+                        return _tondo(cv, _quadro(c), o)
                 break
         return pr(*c, **o)
 
@@ -486,7 +476,7 @@ def _intestazione(self):
         hc.create_line(0, S(24) - 1, dx + cw, S(24) - 1, fill=K['linea'], tags=('g335h',))
         if not getattr(self, '_g335_hb', False):
             self._g335_hb = True
-            hc.bind('<Configure>', lambda e: hc.after_idle(lambda: _intestazione(self)), add='+')
+            hc.bind('<Configure>', lambda e=None: hc.after_idle(lambda: _intestazione(self)), add='+')
     except Exception as e:
         print('[335] intestazione: %s' % e)
 
@@ -621,7 +611,6 @@ def _playlist(self):
 
 
 def _toni(self):
-    """Se una tonalita' e' stata cambiata a mano (il testo cambia senza ridisegno), ricolora la sua pastiglia."""
     cv = self._sc_cv
     vist = getattr(self, '_g335_toni', None)
     if vist is None:
@@ -670,11 +659,6 @@ def _giro(self):
 
 
 def _metti(C, n, f, sigla):
-    """[12-12-2026] Aggancio sicuro, anche a caldo. Crollo vero sul PC del titolare alle 17:59 (RecursionError
-    a ogni ridisegno della scaletta): la 316 riapplicata a caldo trovo' in cima la 330 e la prese per
-    "l'originale" -> 316 -> 330 -> 329 -> 316 all'infinito. Regola: si rimette in cima SOLO se in cima ci siamo
-    gia' noi (o se e' il primo aggancio); se sopra c'e' un'altra patch non si tocca niente (la versione nuova
-    vale dal prossimo avvio) e l'originale resta SEMPRE quello salvato al primo aggancio."""
     marca = '_p' + sigla
     ora = getattr(C, n)
     if getattr(ora, marca, None) is None and getattr(C, '_g' + sigla + '_' + n, False):
@@ -695,11 +679,6 @@ def _metti(C, n, f, sigla):
 
 
 def _barra_alta(self):
-    """[12-12-2026] Utente: "la barra in alto per la ricerca/filtro deve rimanere con la nuova grafica".
-    Barra in alto (Cant, play, svuota, Brano (filtro), Ton, Aggiungi, Togli voce) negli stessi colori delle righe.
-    SOLO COLORI, fatti UNA volta quando nasce la barra: nessuna misura cambia (la larghezza del campo filtro decide
-    anche le colonne della scaletta, vedi _sc_get_col_x), nessun costo mentre KaraDom lavora. I testi grigi/bianchi
-    del suggerimento ("Filtra brano o autore") restano gestiti da KaraDom."""
     barra = getattr(self, 'header_top', None)
     if barra is None:
         return
@@ -744,23 +723,17 @@ def _barra_alta(self):
                 elif t in tasti:
                     col = tasti[t] if t != '\u2715' else '#64748b'
                     w.configure(bg=col, fg='white', activebackground=col, activeforeground='white')
+                if t in tasti or w is getattr(self, '_e343_tasto', None):
+                    _tasto_tondo(w)
         except Exception:
             pass
         for c in w.winfo_children():
             giro(c)
     giro(barra)
+    _ritocca_tondi(barra)
 
 
 class _Tela:
-    """[12-12-2026] Utente: "le richieste remote non sono cosi' / le playlist non sono cosi' (come le proposte),
-    naturalmente con i bottoni". Una tabella di Windows (Treeview) ha UN colore per riga: per avere cantante giallo,
-    brano bianco, artista grigio, casella della tonalita' ed etichetta del tipo serve disegnare le righe.
-
-    La tela e' FIGLIA della tabella e la copre tutta: la tabella resta sotto con i suoi dati, la selezione, lo
-    scorrimento, la tastiera e TUTTI i comandi (clic, doppio clic, tasto destro, rotella, mouse sopra) che le
-    arrivano GIRATI dalla tela negli stessi punti (stesse coordinate, stesso istante: il doppio clic resta doppio).
-    Le righe si disegnano dove la tabella ha le sue (bbox), quindi i tasti a sinistra della playlist restano
-    allineati. Si disegnano SOLO le righe visibili, una volta per cambiamento (dati, selezione, scorrimento)."""
 
     def __init__(self, lib, tv, riga, intest):
         import tkinter as tk
@@ -771,12 +744,12 @@ class _Tela:
         self.hh = lib._S(26)
         for seq in ('<ButtonPress-1>', '<ButtonRelease-1>', '<B1-Motion>', '<ButtonPress-3>', '<ButtonRelease-3>',
                     '<Motion>'):
-            self.cv.bind(seq, lambda e, q=seq: self._gira(e, q))
-        self.cv.bind('<Leave>', lambda e: self._gira(e, '<Leave>', False))
-        self.cv.bind('<MouseWheel>', self._ruota)
-        self.cv.bind('<Configure>', lambda e: self.presto())
-        tv.bind('<<TreeviewSelect>>', lambda e: self.presto(), add='+')
-        tv.bind('<Configure>', lambda e: self.presto(), add='+')
+            self.cv.bind(seq, lambda e=None, q=seq: self._gira(e, q))
+        self.cv.bind('<Leave>', lambda e=None: self._gira(e, '<Leave>', False))
+        self.cv.bind('<MouseWheel>', lambda e=None: self._ruota(e))
+        self.cv.bind('<Configure>', lambda e=None: self.presto())
+        tv.bind('<<TreeviewSelect>>', lambda e=None: self.presto(), add='+')
+        tv.bind('<Configure>', lambda e=None: self.presto(), add='+')
         try:
             vecchio = tv.cget('yscrollcommand')
             parti = tv.tk.splitlist(vecchio) if vecchio else ()
@@ -818,6 +791,8 @@ class _Tela:
 
     def _gira(self, e, seq, coord=True):
         tv = self.tv
+        if e is None:
+            return
         try:
             if seq == '<ButtonPress-1>':
                 tv.focus_set()
@@ -827,6 +802,8 @@ class _Tela:
             pass
 
     def _ruota(self, e):
+        if e is None:
+            return 'break'
         try:
             self.tv.event_generate('<MouseWheel>', x=e.x, y=e.y, rootx=e.x_root, rooty=e.y_root, delta=e.delta,
                                    when='tail')
@@ -892,7 +869,6 @@ class _Tela:
 
 
 def _corto(self, testo, font, larg):
-    """Testo accorciato con "..." alla larghezza data (misure ricordate)."""
     testo = str(testo or '')
     if larg <= 0:
         return ''
@@ -1107,13 +1083,176 @@ def _vivo(c):
         return c
 
 
+_TONDI = {}
+_CHI = []
+
+
+def _tondi_si():
+    if not _CHI:
+        try:
+            from moduli.licensing import load_license
+            d = load_license() or {}
+            _CHI.append((str(d.get('nome', '')).strip().lower(), str(d.get('cognome', '')).strip().lower())
+                        in (('domenico', 'lembo'), ('marco', 'corradini')))
+        except Exception:
+            _CHI.append(False)
+    return _CHI[0]
+
+
+def _chiaro_col(c, q=0.22):
+    try:
+        c = c.lstrip('#')
+        if len(c) == 3:
+            c = ''.join(x * 2 for x in c)
+        r, g, b = int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
+        return '#%02x%02x%02x' % tuple(int(v + (255 - v) * q) for v in (r, g, b))
+    except Exception:
+        return c
+
+
+def _img_tonda(w, col, lato, bordo=None):
+    chiave = (col, lato, bordo)
+    im = _TONDI.get(chiave)
+    if im is not None:
+        return im
+    from PIL import Image, ImageDraw, ImageTk
+    k = 4
+    big = Image.new('RGBA', (lato * k, lato * k), (0, 0, 0, 0))
+    rgb = w.winfo_rgb(col)
+    fill = (rgb[0] // 256, rgb[1] // 256, rgb[2] // 256, 255)
+    d = ImageDraw.Draw(big)
+    rr = int(lato * k * 0.26)
+    if bordo:
+        bb = w.winfo_rgb(bordo)
+        d.rounded_rectangle((0, 0, lato * k - 1, lato * k - 1), rr, fill=(bb[0] // 256, bb[1] // 256, bb[2] // 256, 255))
+        g = max(2, k * 2)
+        d.rounded_rectangle((g, g, lato * k - 1 - g, lato * k - 1 - g), max(1, rr - g), fill=fill)
+    else:
+        d.rounded_rectangle((0, 0, lato * k - 1, lato * k - 1), rr, fill=fill)
+    im = ImageTk.PhotoImage(big.resize((lato, lato), Image.LANCZOS), master=w)
+    if len(_TONDI) > 300:
+        _TONDI.clear()
+    _TONDI[chiave] = im
+    return im
+
+
+def _tasto_tondo(b):
+    if getattr(b, '_g335t', False) or not _tondi_si():
+        return
+    try:
+        if b.winfo_class() != 'Button':
+            return
+    except Exception:
+        return
+    b._g335t = True
+    vera = b.configure
+    vera_cget = b.cget
+    stato = {'col': str(vera_cget('bg')), 'att': None, 'sopra': False}
+    try:
+        import tkinter.font as tkf
+        f = tkf.Font(root=b, font=vera_cget('font'))
+        testo = str(vera_cget('text') or '')
+        alto = f.metrics('linespace') + 10
+        largo = f.measure(testo) + 12
+    except Exception:
+        alto, largo = 28, 28
+    try:
+        b.update_idletasks()
+        alto = max(alto, min(b.winfo_reqheight(), 40))
+    except Exception:
+        pass
+    lato = max(alto, largo, 22)
+    stato['lato'] = lato
+
+    def fondo():
+        try:
+            return str(b.master.cget('bg'))
+        except Exception:
+            return C_RIGA[0]
+
+    def disegna():
+        col = stato['att'] if (stato['sopra'] and stato['att']) else stato['col']
+        if stato['sopra'] and not stato['att']:
+            col = _chiaro_col(col)
+        try:
+            im = _img_tonda(b, col, stato['lato'], K['testo'] if HC[0] else None)
+            if HC[0] and not stato['sopra']:
+                vera(activeforeground=vera_cget('fg'))
+            vera(image=im, compound='center', bg=fondo(), activebackground=fondo(), width=stato['lato'],
+                 height=stato['lato'], padx=0, pady=0, bd=0, relief='flat', highlightthickness=0)
+            b._g335img = im
+        except Exception as e:
+            print('[335] tasto tondo: %s' % e)
+
+    def conf(cnf=None, **kw):
+        if isinstance(cnf, dict):
+            kw = dict(cnf, **kw)
+            cnf = None
+        if cnf is not None and not kw:
+            if cnf in ('bg', 'background'):
+                return stato['col']
+            return vera(cnf)
+        ridisegna = False
+        for ch in ('bg', 'background'):
+            if ch in kw:
+                stato['col'] = str(kw.pop(ch))
+                ridisegna = True
+        if 'activebackground' in kw:
+            stato['att'] = str(kw.pop('activebackground'))
+            ridisegna = True
+        for ch in ('highlightthickness', 'highlightbackground', 'highlightcolor', 'width', 'height', 'padx', 'pady'):
+            kw.pop(ch, None)
+        r = vera(**kw) if kw else None
+        if ridisegna:
+            disegna()
+        return r
+
+    def cget(k):
+        if k in ('bg', 'background'):
+            return stato['col']
+        if k == 'activebackground':
+            return stato['att'] or stato['col']
+        return vera_cget(k)
+
+    def sopra(v):
+        stato['sopra'] = v
+        disegna()
+    b.configure = b.config = conf
+    b.cget = cget
+    b.__dict__['__getitem__'] = cget
+    b.bind('<Enter>', lambda e=None: sopra(True), add='+')
+    b.bind('<Leave>', lambda e=None: sopra(False), add='+')
+    b._g335ridisegna = disegna
+    vecchio = b.__dict__.pop('_g335_riquadro', None)
+    if vecchio is not None:
+        try:
+            vecchio.destroy()
+        except Exception:
+            pass
+    disegna()
+
+
+def _ritocca_tondi(*radici):
+    def giro(w):
+        try:
+            f = getattr(w, '_g335ridisegna', None)
+            if f is not None:
+                f()
+            for c in w.winfo_children():
+                giro(c)
+        except Exception:
+            pass
+    for w in radici:
+        if w is not None:
+            giro(w)
+
+
 def _tasto_nuovo(b, stato=False):
-    """Ricolora un tasto della playlist e TRADUCE ogni colore che KaraDom gli dara' dopo (stati, clic):
-    a riposo = fondo scuro con l'icona del suo colore; premuto o ACCESO (AutoNext, MIX) = pieno come oggi."""
     if getattr(b, '_g335b', False):
         return
     b._g335b = True
     import tkinter as tk
+    _tasto_tondo(b)
     vera = b.configure
     fg0 = str(b.cget('fg'))
 
@@ -1153,7 +1292,6 @@ def _tasto_nuovo(b, stato=False):
 
 
 def _pl_barre(self):
-    """Barra dei tasti della playlist, intestazione dell'elenco, filtro: colori nuovi UNA volta."""
     nomi_azione = ('btn_pref_add', 'btn_pref_remove', 'btn_playlist_toggle', 'btn_pl_rinomina', 'btn_pl_esporta',
                    'btn_pl_importa', 'btn_pl_add_file', 'btn_pl_add_folder')
     for n in nomi_azione:
@@ -1204,11 +1342,13 @@ def _pl_barre(self):
     except Exception:
         pass
     _albero_stile(self)
+    try:
+        _ritocca_tondi(*[getattr(getattr(self, n, None), 'master', None) for n in nomi_azione + ('btn_pl_autonext', 'btn_pl_mixer')])
+    except Exception:
+        pass
 
 
 def _albero_stile(self):
-    """Elenco delle cartelle/playlist a sinistra: stesse righe della scaletta (KaraDom lo rimette a ogni apertura
-    con riapplica_stile: per questo si riapplica subito dopo)."""
     try:
         st = getattr(self, 'style', None)
         if st is None:
@@ -1228,8 +1368,54 @@ def _albero_stile(self):
         pass
 
 
+def _quadro(c, gap=0):
+    try:
+        if len(c) < 4:
+            return c
+        x1, y1, x2, y2 = [float(v) for v in c[:4]]
+        lato = min(x2 - x1, y2 - y1) - 2 * gap
+        if lato <= 2:
+            return c
+        cx, cy = (x1 + x2) / 2.0, (y1 + y2) / 2.0
+        return (cx - lato / 2.0, cy - lato / 2.0, cx + lato / 2.0, cy + lato / 2.0) + tuple(c[4:])
+    except Exception:
+        return c
+
+
+def _tondo(cv, c, o):
+    x1, y1, x2, y2 = [float(v) for v in c[:4]]
+    rr = max(2.0, min(x2 - x1, y2 - y1) * 0.32)
+    p = (x1 + rr, y1, x2 - rr, y1, x2, y1, x2, y1 + rr, x2, y2 - rr, x2, y2, x2 - rr, y2, x1 + rr, y2, x1, y2,
+         x1, y2 - rr, x1, y1 + rr, x1, y1)
+    o = dict(o)
+    o.setdefault('outline', '')
+    it = cv.create_polygon(p, smooth=True, splinesteps=8, **o)
+    t = cv.__dict__.get('_g335t')
+    if t is None:
+        t = cv._g335t = set()
+        vero = cv.type
+
+        def tipo(i):
+            try:
+                if int(i) in t:
+                    return 'rectangle'
+            except Exception:
+                pass
+            r = vero(i)
+            if r is None and isinstance(i, str):
+                for j in cv.find_withtag(i)[:1]:
+                    if j in t:
+                        return 'rectangle'
+            return r
+        cv.type = tipo
+    if len(t) > 6000:
+        vivi = set(cv.find_all())
+        t.intersection_update(vivi)
+    t.add(it)
+    return it
+
+
 def _pl_tasti_riga(self):
-    """Tasti a sinistra delle righe della playlist (≡ + ✕): fondo scuro, icona colorata, pieni col mouse."""
     cv = getattr(self, '_pl_btn_canvas', None)
     if cv is None:
         return
@@ -1251,6 +1437,13 @@ def _pl_tasti_riga(self):
                     act = t.split('_', 2)[1]
                     break
             if cv.type(it) == 'rectangle':
+                if _tondi_si() and it not in getattr(cv, '_g335t', ()):
+                    q = _quadro(cv.coords(it), self._S(1))
+                    nuovo = _tondo(cv, q, dict(fill=cv.itemcget(it, 'fill'), outline=cv.itemcget(it, 'outline'),
+                                              tags=cv.gettags(it)))
+                    cv.tag_lower(nuovo, it)
+                    cv.delete(it)
+                    it = nuovo
                 cv.itemconfig(it, fill=PIENI.get(act, PIENI['drag']),
                               outline=C_TASTO_BORDO if HC[0] else PIENI.get(act, PIENI['drag']))
             elif cv.type(it) == 'text':
@@ -1260,7 +1453,6 @@ def _pl_tasti_riga(self):
 
 
 def _alterna(tr):
-    """Preferiti (e albero delle playlist): righe alternate chiare/scure sulle righe VISIBILI."""
     try:
         if not getattr(tr, '_g335a', False):
             tr._g335a = True
@@ -1399,9 +1591,6 @@ BORDO_FUOCO = '#3d8bfd'
 
 
 def _contorno(w):
-    """[12-12-2026] Utente: "per ogni campo o bottone devi cercare di delineare, cosi' sembra un blocco unico".
-    Campi: bordo di 1 px (blu quando ci si scrive). Bottoni: su Windows il bordo del bottone non si vede (provato),
-    quindi dietro al bottone si mette un riquadro largo 1 px in piu' per lato: la misura del bottone NON cambia."""
     import tkinter as tk
     try:
         if getattr(w, '_g335c', False):
@@ -1412,7 +1601,7 @@ def _contorno(w):
         if cl in ('Entry', 'Spinbox'):
             w.configure(highlightthickness=1, highlightbackground=bordo,
                         highlightcolor=K['tv_sel_bg'] if HC[0] else BORDO_FUOCO)
-        elif cl == 'Button':
+        elif cl == 'Button' and not getattr(w, '_g335t', False):
             r = tk.Frame(w.master, bg=bordo, bd=0, highlightthickness=0)
 
             def metti(_e=None, w=w, r=r):
@@ -1435,7 +1624,6 @@ def _contorno(w):
 
 
 def _contorna_tutto(radice):
-    """Contorno a tutti i campi e bottoni sotto `radice` (una volta, quando nascono)."""
     try:
         for c in radice.winfo_children():
             if c.winfo_class() in ('Entry', 'Spinbox', 'Button'):
@@ -1448,10 +1636,6 @@ def _contorna_tutto(radice):
 
 
 def _prepara(self):
-    """[12-12-2026] Utente: "l'apertura della scaletta e' ancora troppo lenta". Le righe si preparano alla
-    larghezza VERA mentre la scaletta e' chiusa: il riquadro si mette per un attimo FUORI dallo schermo (sotto il
-    bordo della finestra, invisibile), si ridisegna e si toglie. Quando poi si preme, la misura e' gia' quella
-    giusta: niente da ridisegnare, si apre subito."""
     try:
         if getattr(self, 'slider_visible', False) or _spenta():
             return
@@ -1483,9 +1667,6 @@ def _prepara(self):
 
 
 def _prepara_presto(self):
-    """[12-12-2026] Utente: "il calcolo del ridisegno lo devi far fare mentre si apre karadom".
-    Si prepara SUBITO durante l'avvio (appena la scaletta nasce) e di nuovo nell'istante in cui la finestra
-    prende la sua misura vera (es. ingrandita a tutto schermo): quando KaraDom compare e' gia' tutto pronto."""
     try:
         top = self.parent.winfo_toplevel()
         stato = {'w': 0, 'dopo': None}
@@ -1606,11 +1787,6 @@ def _avvolgi():
         return r
 
     def toggle_slider(self, *a, **k):
-        """[12-12-2026] Utente: "quando apro la scaletta ci mette una vita, si disegna con la vecchia grafica e solo
-        se ci passo su ridisegna" / "quando premo deve essere istantaneo". Causa: all'avvio le righe si disegnano a
-        scaletta NASCOSTA, su una larghezza finta di 900 px; aperta, restavano storte finche' il ridisegno ritardato
-        di 250 ms (o il mouse) non le rifaceva. Ora, appena si apre, se la larghezza vera e' diversa si ridisegna
-        SUBITO, una volta sola (e il ridisegno ritardato non si ripete)."""
         r = orig['toggle_slider'](self, *a, **k)
         try:
             if getattr(self, 'slider_visible', False) and not _spenta():

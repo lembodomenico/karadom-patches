@@ -248,9 +248,18 @@
     "334_riga_sotto_scaletta.py",
     "335_grafica_maschere.py",
     "336_importa_k5.py",
+    "337_cartelle_preferiti_gialle.py",
+    "338_menu_moderni.py",
+    "339_carica_basi_solo_kdm.py",
+    "340_karaokecreator_giallo.py",
+    "341_opzioni_moderne.py",
+    "342_mp3_con_lrc.py",
     "343_ricerca_everything.py",
     "344_monitor_pubblico_pagine.py",
-    "345_overlay_resta_attiva.py"
+    "345_overlay_resta_attiva.py",
+    "346_registratore_mixer_vero.py",
+    "347_convertitore_video_nuovo.py",
+    "348_durata_sempre_in_barra.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -499,10 +508,19 @@
     "331_scaletta_pronta_all_avvio.py": "b34eb7c9f9ce2d1f",
     "333_suggerimenti_righe_sopra.py": "1a4582e1e94e4cdc",
     "334_riga_sotto_scaletta.py": "73794f659f2771d9",
-    "335_grafica_maschere.py": "fe1369741dfb3364",
+    "335_grafica_maschere.py": "d3ca7afe17e7de3a",
     "336_importa_k5.py": "f77ec2f799c48bd8",
+    "337_cartelle_preferiti_gialle.py": "1261eece3492d950",
+    "338_menu_moderni.py": "74b2e84e1a079232",
+    "339_carica_basi_solo_kdm.py": "31986f4cb04fdc10",
+    "340_karaokecreator_giallo.py": "26f0a257adbfcb27",
+    "341_opzioni_moderne.py": "14fb8af6405f9805",
+    "342_mp3_con_lrc.py": "382a1bd4938571bb",
     "343_ricerca_everything.py": "246c4270674a2009",
     "344_monitor_pubblico_pagine.py": "29f6fa913a8f7499",
-    "345_overlay_resta_attiva.py": "2fefd0d444bfb493"
+    "345_overlay_resta_attiva.py": "2fefd0d444bfb493",
+    "346_registratore_mixer_vero.py": "ddd40e3c7da4a5e8",
+    "347_convertitore_video_nuovo.py": "f968ca3823e3dee0",
+    "348_durata_sempre_in_barra.py": "c2a8a3c9660d55b2"
   }
 }
