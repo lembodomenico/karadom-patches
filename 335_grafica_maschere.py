@@ -1,9 +1,9 @@
-# 335 - grafica di scaletta, playlist, richieste, preferiti e youtube
+# 335 - # 335 - grafica di scaletta, playlist, richieste, preferiti e youtube
 
 import os
 import sys
 
-_VER = 17
+_VER = 18
 A_CALDO = False
 
 
@@ -1219,9 +1219,10 @@ def _tasto_tondo(b):
         import tkinter.font as tkf
         f = tkf.Font(root=b, font=vera_cget('font'))
         testo = str(vera_cget('text') or '')
-        alto = f.metrics('linespace') + 10
-        largo = f.measure(testo) + 12
-        stato['lungo'] = f.measure(testo) + 22 if len(testo) > 3 else 0
+        righe = testo.split('\n') or ['']
+        alto = f.metrics('linespace') * len(righe) + 10
+        largo = max(f.measure(r) for r in righe) + 12
+        stato['lungo'] = largo + 10 if len(testo) > 3 else 0
     except Exception:
         alto, largo = 28, 28
     try:
@@ -1249,6 +1250,14 @@ def _tasto_tondo(b):
                 lg = min(lg, stato['maxw'])
             if 10 < aw < lg - 1 and len(b.master.winfo_children()) == 1 and b.winfo_viewable():
                 stato['maxw'] = aw
+            pw = 0
+            if b.winfo_manager() == 'place':
+                for f in b.master.winfo_children():
+                    if f.winfo_manager() == 'place' and getattr(f, '_g335_nat', 0):
+                        pw = max(pw, f._g335_nat)
+            if pw != stato.get('pw', 0):
+                stato['pw'] = pw
+                disegna()
             if nuovo != stato['lato'] or stato.get('maxw'):
                 stato['lato'] = nuovo
                 disegna()
@@ -1269,6 +1278,9 @@ def _tasto_tondo(b):
             lg = max(stato.get('lungo') or 0, stato['lato'])
             if stato.get('maxw'):
                 lg = min(lg, stato['maxw'])
+            b._g335_nat = lg
+            if stato.get('pw'):
+                lg = max(lg, stato['pw'])
             ic = getattr(b, '_g335_icona', None)
             im = _img_tonda(b, col, stato['lato'], K['testo'] if HC[0] else None, lg,
                             ic(stato['col']) if ic is not None else None)
@@ -1299,6 +1311,15 @@ def _tasto_tondo(b):
         for ch in ('highlightthickness', 'highlightbackground', 'highlightcolor', 'width', 'height', 'padx', 'pady'):
             kw.pop(ch, None)
         r = vera(**kw) if kw else None
+        if ('text' in kw or 'font' in kw) and stato.get('lungo'):
+            try:
+                import tkinter.font as tkf
+                f = tkf.Font(root=b, font=vera_cget('font'))
+                righe = str(vera_cget('text') or '').split('\n') or ['']
+                stato['lungo'] = max(f.measure(x) for x in righe) + 22
+                ridisegna = True
+            except Exception:
+                pass
         if ridisegna:
             disegna()
         return r
