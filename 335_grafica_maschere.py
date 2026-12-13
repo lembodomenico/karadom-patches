@@ -3,7 +3,7 @@
 import os
 import sys
 
-_VER = 16
+_VER = 17
 A_CALDO = False
 
 
@@ -1247,7 +1247,7 @@ def _tasto_tondo(b):
             lg = max(stato.get('lungo') or 0, stato['lato'])
             if stato.get('maxw'):
                 lg = min(lg, stato['maxw'])
-            if 10 < aw < lg - 1:
+            if 10 < aw < lg - 1 and len(b.master.winfo_children()) == 1 and b.winfo_viewable():
                 stato['maxw'] = aw
             if nuovo != stato['lato'] or stato.get('maxw'):
                 stato['lato'] = nuovo
