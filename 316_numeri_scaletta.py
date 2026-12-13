@@ -3,7 +3,7 @@
 import json
 import os
 
-_VER = 2
+_VER = 4
 A_CALDO = True
 
 
@@ -110,7 +110,7 @@ def _larghezza(self):
     return self._S(34)
 
 
-def _disegna(self):
+def _disegna(self, spostati=False):
     try:
         cv = self._sc_cv
     except Exception:
@@ -125,11 +125,12 @@ def _disegna(self):
             iid = r.get('iid')
             if not iid or iid not in st['iid']:
                 continue
-            for tag in ('btn_drag_', 'btn_add_', 'btn_openpl_', 'btn_del_', 'btn_rot_', 'txt_cantante_'):
-                for it in cv.find_withtag(tag + iid):
-                    if 'n316s' not in cv.gettags(it):
-                        cv.move(it, w, 0)
-                        cv.addtag_withtag('n316s', it)
+            if not spostati:
+                for tag in ('btn_drag_', 'btn_add_', 'btn_openpl_', 'btn_del_', 'btn_rot_', 'txt_cantante_'):
+                    for it in cv.find_withtag(tag + iid):
+                        if 'n316s' not in cv.gettags(it):
+                            cv.move(it, w, 0)
+                            cv.addtag_withtag('n316s', it)
             if not cv.find_withtag('bg_' + iid):
                 continue
             y = idx * h + h // 2
@@ -164,30 +165,64 @@ def _intestazione(self):
         pass
 
 
+_PREF = ('btn_drag_', 'btn_add_', 'btn_openpl_', 'btn_del_', 'btn_rot_', 'txt_cantante_')
+
+
+def _intercetta(self, fn, *a, **k):
+    """[12-12-2026] Utente: "ottimizza". Prima i tasti e il cantante di OGNI riga venivano disegnati e poi spostati
+    uno per uno (18 ms su 60 righe a ogni ridisegno). Ora, durante il disegno, nascono gia' spostati di _larghezza:
+    stesso risultato, nessun comando in piu'."""
+    cv = getattr(self, '_sc_cv', None)
+    if cv is None:
+        return fn(*a, **k)
+    w = _larghezza(self)
+    prima_r = cv.__dict__.get('create_rectangle')
+    prima_t = cv.__dict__.get('create_text')
+    pr, pt = cv.create_rectangle, cv.create_text
+
+    def sposta(c, o):
+        tags = o.get('tags') or ()
+        if tags and len(c) >= 2 and any(isinstance(t, str) and t.startswith(_PREF) for t in tags):
+            o['tags'] = tuple(tags) + ('n316s',)
+            c = list(c)
+            c[0] += w
+            if len(c) >= 4:
+                c[2] += w
+        return c
+
+    cv.create_rectangle = lambda *c, **o: pr(*sposta(c, o), **o)
+    cv.create_text = lambda *c, **o: pt(*sposta(c, o), **o)
+    try:
+        return fn(*a, **k)
+    finally:
+        for nome, prima in (('create_rectangle', prima_r), ('create_text', prima_t)):
+            if prima is None:
+                try:
+                    delattr(cv, nome)
+                except Exception:
+                    pass
+            else:
+                setattr(cv, nome, prima)
+
+
 def _crea_riga(self, *a, **k):
-    r = self._o316_crea_riga(*a, **k)
+    r = _intercetta(self, self._o316_crea_riga, *a, **k)
     if not getattr(self, '_batch_loading', False):
-        _disegna(self)
+        _disegna(self, True)
     return r
 
 
 def _sc_redraw_all(self, *a, **k):
-    r = self._o316__sc_redraw_all(*a, **k)
-    _disegna(self)
+    r = _intercetta(self, self._o316__sc_redraw_all, *a, **k)
+    _disegna(self, True)
     return r
 
 
 def _a_mano(nome):
     def f(self, *a, **k):
-        st = _stato(self)
-        prima = [st['iid'].get(r.get('iid')) for r in (getattr(self, 'righe', None) or [])]
         r = getattr(self, '_o316_' + nome)(*a, **k)
         try:
-            righe = getattr(self, 'righe', None) or []
-            if len(righe) == len(prima) and None not in prima:
-                for i, rr in enumerate(righe):
-                    st['iid'][rr.get('iid')] = prima[i]
-                _disegna(self)
+            _disegna(self)
         except Exception:
             pass
         return r
@@ -204,6 +239,27 @@ def _salva_righe(self, *a, **k):
     return r
 
 
+def _metti(C, n, f, sigla):
+    """[12-12-2026] Aggancio sicuro, anche a caldo. Crollo vero sul PC del titolare alle 17:59 (RecursionError
+    a ogni ridisegno della scaletta): la 316 riapplicata a caldo trovo' in cima la 330 e la prese per
+    "l'originale" -> 316 -> 330 -> 329 -> 316 all'infinito. Regola: si rimette in cima SOLO se in cima ci siamo
+    gia' noi (o se e' il primo aggancio); se sopra c'e' un'altra patch non si tocca niente (la versione nuova
+    vale dal prossimo avvio) e l'originale resta SEMPRE quello salvato al primo aggancio."""
+    marca = '_p' + sigla
+    ora = getattr(C, n)
+    nostra = getattr(ora, marca, None) is not None and not getattr(ora, '_estranea316', False)
+    if not nostra and getattr(C, '_g' + sigla + '_' + n, False):
+        print('[%s] %s: sopra c\'e\' un\'altra patch, la versione nuova vale dal prossimo avvio' % (sigla, n))
+        return False
+    try:
+        setattr(f, marca, True)
+    except Exception:
+        pass
+    setattr(C, n, f)
+    setattr(C, '_g' + sigla + '_' + n, True)
+    return True
+
+
 def apply():
     if not _versione_5312():
         return False
@@ -218,14 +274,18 @@ def apply():
     agganci = [('crea_riga', _crea_riga), ('_sc_redraw_all', _sc_redraw_all), ('salva_righe', _salva_righe)]
     agganci += [(n, _a_mano(n)) for n in ('_sc_drag_motion', '_sc_move_selected_up', '_sc_move_selected_down')
                 if hasattr(C, n)]
+    if getattr(C, '_ver316', None) == _VER:
+        return True
     for n, f in agganci:
-        ora = getattr(C, n)
-        if getattr(ora, '_p316', None) == _VER:
-            continue
-        if getattr(ora, '_p316', None) is not None:
-            ora = getattr(C, '_o316_' + n, ora)
-        setattr(C, '_o316_' + n, ora)
-        f._p316 = _VER
-        setattr(C, n, f)
+        if '_o316_' + n not in C.__dict__:
+            ora = getattr(C, n)
+            if getattr(ora, '_p316', None) is not None:
+                continue
+            setattr(C, '_o316_' + n, ora)
+            setattr(C, '_g316_' + n, False)
+        elif not getattr(C, '_g316_' + n, None) and (getattr(getattr(C, n), '_p316', None) is None
+                                                      or getattr(getattr(C, n), '_estranea316', False)):
+            setattr(C, '_g316_' + n, True)
+        _metti(C, n, f, '316')
     C._ver316 = _VER
     return True
