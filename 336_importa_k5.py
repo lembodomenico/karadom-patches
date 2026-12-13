@@ -17,7 +17,13 @@ def _log(s):
         pass
 
 
+_PC_IN_PIU = ('LAPTOP-G5440392',)
+
+
 def _da_5312():
+    import os
+    if (os.environ.get('COMPUTERNAME', '') or '').upper() in _PC_IN_PIU:
+        return True
     for dove, come in (('moduli.versione', 'APP_VERSION'), ('moduli.ui', 'APP_VERSION'),
                        ('moduli.updater', 'CURRENT_VERSION')):
         try:
