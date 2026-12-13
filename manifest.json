@@ -249,7 +249,8 @@
     "335_grafica_maschere.py",
     "336_importa_k5.py",
     "343_ricerca_everything.py",
-    "344_monitor_pubblico_pagine.py"
+    "344_monitor_pubblico_pagine.py",
+    "345_overlay_resta_attiva.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -501,6 +502,7 @@
     "335_grafica_maschere.py": "fe1369741dfb3364",
     "336_importa_k5.py": "f77ec2f799c48bd8",
     "343_ricerca_everything.py": "246c4270674a2009",
-    "344_monitor_pubblico_pagine.py": "29f6fa913a8f7499"
+    "344_monitor_pubblico_pagine.py": "29f6fa913a8f7499",
+    "345_overlay_resta_attiva.py": "2fefd0d444bfb493"
   }
 }
