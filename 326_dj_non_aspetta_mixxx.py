@@ -1,4 +1,4 @@
-# 326 - DJ: KaraDom non aspetta piu' la finestra di Mixxx
+# 326 - # 326 - DJ: KaraDom non aspetta piu' la finestra di Mixxx
 
 import ctypes
 import ctypes.wintypes as W
@@ -6,15 +6,9 @@ import sys
 import threading
 import time
 
-_VER = 1
+_VER = 2
 A_CALDO = True
 _ATTESA_MS = 300
-
-# [11-12-2026] Serata: aprendo il DJ KaraDom e' rimasto fermo 10,5 s (Windows: NON RISPONDE, monitor pubblico
-# fermo). Radiografia 305: karadom_dj._lento > _sistema_finestra_mixxx. Ogni secondo la finestra di KaraDom
-# manda a Mixxx SetWindowTextW e SendMessageW(WM_SETICON) e ASPETTA la risposta: se Mixxx e' occupato
-# (avvio, carico brano, analisi) KaraDom si ferma con lui. Ora quei messaggi hanno un tetto di 0,3 s
-# (SendMessageTimeout ABORTIFHUNG): se Mixxx non risponde si riprova al giro dopo, KaraDom non si ferma.
 
 
 def _log(s):
@@ -45,12 +39,11 @@ _SMTO = 0x0002
 
 
 class _User32Paziente(object):
-    """Come user32, ma i messaggi alle finestre di un altro programma non aspettano piu' di 0,3 s."""
     _v326 = _VER
 
     def __init__(self, vero):
         self._vero = vero
-        self._muta = {}          # finestra -> fino a quando non le si scrive (non rispondeva)
+        self._muta = {}
 
     def _manda(self, h, msg, wp, lp):
         ora = time.monotonic()
@@ -58,7 +51,7 @@ class _User32Paziente(object):
             return 0
         r = ctypes.c_size_t(0)
         if not _SMT(h, msg, wp, lp, _SMTO, _ATTESA_MS, ctypes.byref(r)):
-            if ctypes.get_last_error() in (1460, 0):          # tempo scaduto / finestra appesa
+            if ctypes.get_last_error() in (1460, 0):
                 self._muta[h] = ora + 5.0
             return 0
         return r.value or 1
@@ -78,6 +71,57 @@ class _User32Paziente(object):
         return 1 if self._manda(h, 0x000C, 0, ctypes.cast(buf, ctypes.c_void_p)) else 0
 
 
+def _chi_si():
+    import os
+    if (os.environ.get('COMPUTERNAME', '') or '').upper() == 'LAPTOP-G5440392':
+        return True
+    try:
+        from moduli.licensing import load_license
+        d = load_license() or {}
+        return (str(d.get('nome', '')).strip().lower(),
+                str(d.get('cognome', '')).strip().lower()) in (('domenico', 'lembo'), ('marco', 'corradini'))
+    except Exception:
+        return False
+
+
+def _icone_subito(self, pid):
+    KD = sys.modules.get('moduli.karadom_dj')
+    vero = getattr(KD.u32, '_vero', KD.u32)
+    IMG, LR = 1, 0x10
+    icone = (vero.LoadImageW(None, KD.ICONA, IMG, 16, 16, LR), vero.LoadImageW(None, KD.ICONA, IMG, 48, 48, LR))
+    posta = _u.PostMessageW
+    posta.argtypes = [W.HWND, W.UINT, W.WPARAM, ctypes.c_void_p]
+    classe, nomi, mandata = set(), set(), {}
+    fine = time.time() + 40
+    while time.time() < fine:
+        try:
+            ora = time.time()
+            for h, nome in KD.finestre_mixxx(pid, tutte=True):
+                if h not in classe:
+                    classe.add(h)
+                    try:
+                        KD.id_applicazione(h)
+                    except Exception:
+                        pass
+                    vero.SetClassLongPtrW(h, -14, icone[1])
+                    vero.SetClassLongPtrW(h, -34, icone[0])
+                if not _u.IsWindowVisible(h):
+                    continue
+                r = ctypes.c_size_t(0)
+                ok = _SMT(h, 0x7F, 1, None, _SMTO, 30, ctypes.byref(r))
+                if (not ok or r.value != icone[1]) and ora - mandata.get(h, 0) > 0.2:
+                    mandata[h] = ora
+                    posta(h, 0x80, 0, icone[0])
+                    posta(h, 0x80, 1, icone[1])
+                if h not in nomi and (nome == 'Mixxx' or nome.endswith('Mixxx')):
+                    nomi.add(h)
+                    t = KD.TITOLO if nome == 'Mixxx' else nome.replace('Mixxx', KD.TITOLO)
+                    buf = ctypes.create_unicode_buffer(t)
+                    _SMT(h, 0x000C, 0, ctypes.cast(buf, ctypes.c_void_p), _SMTO, 200, ctypes.byref(r))
+        except Exception as e:
+            _log('icona: %s' % e)
+        time.sleep(0.02)
+
 def _sistema(KD):
     u = getattr(KD, 'u32', None)
     if u is None or getattr(u, '_v326', None) == _VER:
@@ -85,6 +129,12 @@ def _sistema(KD):
     vero = getattr(u, '_vero', u)
     KD.u32 = _User32Paziente(vero)
     _log('DJ: i messaggi a Mixxx non fermano piu\' KaraDom (tetto %d ms)' % _ATTESA_MS)
+    try:
+        if _chi_si() and getattr(KD, 'App', None) is not None and hasattr(KD.App, '_icone_subito'):
+            KD.App._icone_subito = _icone_subito
+            _log('DJ: icona KaraDom anche quando Mixxx mostra la finestra (v%d)' % _VER)
+    except Exception as e:
+        _log('icona non agganciata: %s' % e)
     return True
 
 
