@@ -5,7 +5,7 @@ import sys
 import threading
 import time
 
-_VER = 1
+_VER = 3
 A_CALDO = True
 
 
@@ -221,7 +221,44 @@ def _pezzi(testo):
 def _domanda(testo):
     parole, tipi = _pezzi(testo)
     tipi = [x for x in tipi if x in _EST] or list(_EST)
-    return ('ext:' + ';'.join(tipi) + ' ' + ' '.join('"%s"' % p for p in parole)).strip(), parole
+    q = 'ext:' + ';'.join(tipi) + ' ' + ' '.join('"%s"' % p for p in parole)
+    dischi = _dischi_scelti()
+    if dischi:
+        q += ' <' + '|'.join('%s:\\' % l for l in dischi) + '>'
+    return q.strip(), parole
+
+
+def _dischi_scelti():
+    v = _st.get('dischi')
+    if v is None:
+        v = _st['dischi'] = [x for x in _cfg('everything_343_dischi', '').upper().replace(',', ';').split(';')
+                             if len(x) == 1 and x.isalpha()]
+    return v
+
+
+def _dischi_pc():
+    """[(lettera, descrizione)] dei dischi del PC (fissi, rimovibili, di rete)."""
+    out = []
+    try:
+        import ctypes
+        import string
+        k = ctypes.windll.kernel32
+        maschera = k.GetLogicalDrives()
+        for i, l in enumerate(string.ascii_uppercase):
+            if not maschera & (1 << i):
+                continue
+            tipo = k.GetDriveTypeW(l + ':\\')
+            if tipo not in (2, 3, 4):
+                continue
+            nome = ctypes.create_unicode_buffer(261)
+            try:
+                k.GetVolumeInformationW(l + ':\\', nome, 261, None, None, None, None, 0)
+            except Exception:
+                pass
+            out.append((l, nome.value or {2: _t('rimovibile'), 4: _t('rete')}.get(tipo, _t('disco'))))
+    except Exception:
+        pass
+    return out
 
 
 def _cerca(testo, quanti=_TETTO):
@@ -231,6 +268,7 @@ def _cerca(testo, quanti=_TETTO):
     if not parole:
         return []
     d = _dll()
+    dischi = _dischi_scelti()
     buf = ctypes.create_unicode_buffer(2048)
     out = []
     with _lock:
@@ -246,6 +284,8 @@ def _cerca(testo, quanti=_TETTO):
             p = buf.value
             pl = p.lower()
             if '\\$recycle.bin\\' in pl or '\\$windows.~' in pl:
+                continue
+            if dischi and p[:1].upper() not in dischi:
                 continue
             out.append(p)
             if len(out) >= quanti:
@@ -369,6 +409,24 @@ def _attivo(lib):
     return _opzione_su() and bool(getattr(lib, '_e343_acceso', False))
 
 
+def _senza_blu(e, via):
+    """v3 [13-12-2026] Utente: "non mettere il bordo blu quando e' abilitato everything". Il bordo blu del campo
+    quando ci si scrive lo mette la grafica 335 (highlightcolor). Con Everything acceso il bordo resta del colore
+    di quando il campo non e' attivo; spento torna com'era."""
+    try:
+        if e is None or not e.winfo_exists():
+            return
+        if via:
+            if not hasattr(e, '_e343_hc'):
+                e._e343_hc = e.cget('highlightcolor')
+            e.configure(highlightcolor=e.cget('highlightbackground'))
+        elif hasattr(e, '_e343_hc'):
+            e.configure(highlightcolor=e._e343_hc)
+            del e._e343_hc
+    except Exception:
+        pass
+
+
 def _disegna_tasto(lib):
     b = getattr(lib, '_e343_tasto', None)
     if b is None:
@@ -376,6 +434,7 @@ def _disegna_tasto(lib):
     try:
         if not b.winfo_exists():
             return
+        _senza_blu(getattr(lib, 'entry_filtro', None), _attivo(lib))
         if not _opzione_su():
             b.pack_forget()
             return
@@ -422,10 +481,11 @@ def _metti_tasto(lib):
     except Exception:
         F = ('Arial', 12, 'bold')
     b = tk.Button(e.master, text='E', font=F, relief='flat', cursor='hand2', width=2, bd=0, command=clic)
+    e.bind('<FocusIn>', lambda _ev: _senza_blu(e, _attivo(lib)), add='+')
     lib._e343_tasto = b
     try:
         from moduli.libreria_widgets import add_tooltip
-        add_tooltip(b, _t("Everything: acceso (arancio) = il campo cerca in TUTTI i dischi i file audio e video; "
+        add_tooltip(b, _t("Everything: acceso (arancio) = il campo cerca con Everything i file audio e video nei dischi scelti in Opzioni; "
                           "spento = ricerca di sempre"))
     except Exception:
         pass
@@ -450,6 +510,99 @@ def _ridisegna_tutti():
             _disegna_tasto(lib)
         except Exception:
             pass
+
+
+def _riga_everything(lib):
+    """v3 [13-12-2026] Utente: "quando e' abilitato voglio anche che funzioni nelle righe aggiunte". Il campo che si
+    apre sul brano di una riga (_sc_edit_brano, scritto dalla 029, tendina spostata dalla 333) con Everything
+    acceso cerca con Everything: il tasto premuto non chiama piu' la ricerca della riga ma questa; i risultati
+    vanno nella STESSA tendina e in _sc_brano_sugg_results, quindi scegliere (clic, frecce, Invio) resta quello di
+    KaraDom. La posizione della tendina si ricava dal campo come fa KaraDom (x, y+altezza+2, stessa larghezza)."""
+    import tkinter as tk
+    en = getattr(lib, '_sc_edit_entry', None)
+    fr = getattr(lib, '_sc_brano_sugg', None)
+    lb = getattr(lib, '_sc_brano_sugg_lb', None)
+    if en is None or fr is None or lb is None:
+        return
+    _senza_blu(en, True)
+    attesa = [None]
+    gen = [0]
+
+    def posto():
+        pi = en.place_info()
+        cv = lib._sc_cv
+        x, y = int(float(pi.get('x', 0))), int(float(pi.get('y', 0)))
+        ww, hh = int(float(pi.get('width', 400))), int(float(pi.get('height', 30)))
+        px = cv.winfo_rootx() + x - lib.parent.winfo_rootx()
+        py = cv.winfo_rooty() + y + hh + 2 - lib.parent.winfo_rooty()
+        return px, py, ww
+
+    def mostra(voci, g):
+        if g != gen[0]:
+            return
+        try:
+            if not en.winfo_exists():
+                return
+            try:
+                from moduli.libreria_search_mixin import _filtra_dischi_presenti as fdp
+                voci = fdp(voci)
+            except Exception:
+                pass
+            lib._sc_brano_sugg_results = voci
+            lb.delete(0, tk.END)
+            if voci:
+                for v in voci:
+                    lb.insert(tk.END, ' \U0001f3b5 %s' % v['nome'])
+                px, py, ww = posto()
+                fr.place(x=px, y=py, width=ww, height=250)
+                fr.lift()
+                en.focus_force()
+            else:
+                fr.place_forget()
+        except Exception as e:
+            _log('riga: %s' % e)
+
+    def cerca():
+        testo = en.get().strip().lower()
+        if len(testo) < 2:
+            fr.place_forget()
+            return
+        gen[0] += 1
+        g = gen[0]
+
+        def lavoro():
+            t0 = time.perf_counter()
+            try:
+                trovati = _cerca(testo, 50)
+            except Exception as e:
+                _log('riga ricerca: %s' % e)
+                trovati = None
+            if trovati is None:
+                return
+            voci = [_voce(p) for p in trovati]
+            try:
+                from moduli.libreria_search_mixin import _peso_tipo
+                voci.sort(key=_peso_tipo)
+            except Exception:
+                pass
+            _log('riga "%s": %d trovati in %.0f ms' % (testo, len(voci), (time.perf_counter() - t0) * 1000))
+            try:
+                lib.parent.after(0, lambda: mostra(voci, g))
+            except Exception:
+                pass
+        threading.Thread(target=lavoro, daemon=True, name='343-riga').start()
+
+    def tasto(e):
+        if e.keysym in ('Down', 'Up', 'Return', 'Escape'):
+            return
+        if attesa[0]:
+            try:
+                lib.parent.after_cancel(attesa[0])
+            except Exception:
+                pass
+        attesa[0] = lib.parent.after(150, cerca)
+    en.bind('<KeyRelease>', tasto)
+    en.bind('<FocusIn>', lambda _ev: _senza_blu(en, True), add='+')
 
 
 def _riquadro(win, notebook):
@@ -512,7 +665,7 @@ def _riquadro(win, notebook):
         _ridisegna_tutti()
         aggiorna_stato()
 
-    tk.Checkbutton(k, text=_t("Tasto E accanto al campo Brano: cerca con Everything in tutti i dischi"),
+    tk.Checkbutton(k, text=_t("Tasto E accanto al campo Brano: cerca con Everything nei dischi scelti qui sotto"),
                    variable=var, command=casella, bg=FONDO, fg='white', selectcolor='#1a1a1a',
                    activebackground=FONDO, activeforeground='white', font=F('Arial', 11, 'bold'),
                    anchor='w').pack(fill='x', pady=(S(10), S(6)))
@@ -568,6 +721,35 @@ def _riquadro(win, notebook):
               command=lambda: lavora(_cfg('everything_343_prima', ''), _t(
                   "Rimetto Everything come prima (indicizza quello che indicizzava prima). Procedo?"))
               ).pack(side='left', padx=(S(10), 0))
+    tk.Label(k, text=_t("Dischi dove cercare:"), bg=FONDO, fg='white', font=F('Arial', 11, 'bold'),
+             anchor='w').pack(fill='x', pady=(S(10), S(2)))
+    riga_d = tk.Frame(k, bg=FONDO)
+    riga_d.pack(fill='x')
+    scelti = set(_dischi_scelti())
+    presenti = _dischi_pc()
+    lettere = [l for l, _n in presenti]
+    voci = list(presenti) + [(l, _t('scollegato')) for l in sorted(scelti) if l not in lettere]
+    vars_d = {}
+
+    def salva_dischi():
+        si = [l for l, v in vars_d.items() if v.get()]
+        if not si:
+            messagebox.showwarning(_t("Everything"), _t("Scegli almeno un disco dove cercare."), parent=win.window)
+            for v in vars_d.values():
+                v.set(1)
+            si = list(vars_d)
+        tutti = set(si) >= set(lettere) and set(si) <= set(lettere)
+        _metti_cfg('everything_343_dischi', '' if tutti else ';'.join(sorted(si)))
+        _st['dischi'] = None
+        _log('dischi dove cercare: %s' % ('tutti' if tutti else ', '.join(sorted(si))))
+
+    for n, (l, nome) in enumerate(voci):
+        v = tk.IntVar(value=1 if (not scelti or l in scelti) else 0)
+        vars_d[l] = v
+        tk.Checkbutton(riga_d, text='%s:  %s' % (l, nome[:18]), variable=v, command=salva_dischi, bg=FONDO,
+                       fg='white', selectcolor='#1a1a1a', activebackground=FONDO, activeforeground='white',
+                       font=F('Arial', 10), anchor='w').grid(row=n // 4, column=n % 4, sticky='w',
+                                                             padx=(0, S(14)), pady=S(1))
     tk.Label(k, text=_t("Tipi di file: ") + ', '.join(_EST), bg=FONDO, fg='#888888', font=F('Arial', 8),
              wraplength=S(640), justify='left', anchor='w').pack(fill='x', pady=(S(8), 0))
     aggiorna_stato()
@@ -593,6 +775,8 @@ def apply():
     deb0 = C.__dict__.get('_o343_deb') or C._debounce_suggerimenti
     sl0 = C.__dict__.get('_o343_slider') or C.create_slider
     C._o343_live, C._o343_deb, C._o343_slider = live0, deb0, sl0
+    ed0 = C.__dict__.get('_o343_edit') or getattr(C, '_sc_edit_brano', None)
+    C._o343_edit = ed0
 
     def aggiorna_suggerimenti_live(self, event=None):
         if not _attivo(self):
@@ -675,6 +859,19 @@ def apply():
     C.aggiorna_suggerimenti_live = aggiorna_suggerimenti_live
     C._debounce_suggerimenti = _debounce_suggerimenti
     C.create_slider = create_slider
+    if ed0 is not None:
+        def _sc_edit_brano(self, *a, **k):
+            r = ed0(self, *a, **k)
+            try:
+                if _attivo(self):
+                    _riga_everything(self)
+            except Exception as e:
+                _log('riga: %s' % e)
+            return r
+        for nome in ('_p333', '_p316'):
+            if hasattr(ed0, nome):
+                setattr(_sc_edit_brano, nome, getattr(ed0, nome))
+        C._sc_edit_brano = _sc_edit_brano
     OW.create_tab_generale = create_tab_generale
     C._ver343 = _VER
     _ridisegna_tutti()
