@@ -247,7 +247,8 @@
     "333_suggerimenti_righe_sopra.py",
     "334_riga_sotto_scaletta.py",
     "335_grafica_maschere.py",
-    "336_importa_k5.py"
+    "336_importa_k5.py",
+    "343_ricerca_everything.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -497,6 +498,7 @@
     "333_suggerimenti_righe_sopra.py": "1a4582e1e94e4cdc",
     "334_riga_sotto_scaletta.py": "73794f659f2771d9",
     "335_grafica_maschere.py": "fe1369741dfb3364",
-    "336_importa_k5.py": "f77ec2f799c48bd8"
+    "336_importa_k5.py": "f77ec2f799c48bd8",
+    "343_ricerca_everything.py": "9c8c8b0892bfbb66"
   }
 }
