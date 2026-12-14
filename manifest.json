@@ -261,7 +261,8 @@
     "347_convertitore_video_nuovo.py",
     "348_durata_sempre_in_barra.py",
     "349_midi_misura_che_cambia.py",
-    "351_play_reattivo.py"
+    "351_play_reattivo.py",
+    "352_strumenti_mancanti.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -525,6 +526,7 @@
     "347_convertitore_video_nuovo.py": "0e7763b4a0d7a2d4",
     "348_durata_sempre_in_barra.py": "49cdab6eeb8d23a2",
     "349_midi_misura_che_cambia.py": "3d326ce04b7be6bc",
-    "351_play_reattivo.py": "5e6f9e241e5807a0"
+    "351_play_reattivo.py": "5e6f9e241e5807a0",
+    "352_strumenti_mancanti.py": "c090d2fe4358690d"
   }
 }
