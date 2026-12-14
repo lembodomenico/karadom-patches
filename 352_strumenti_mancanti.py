@@ -1,6 +1,6 @@
 # 352 - strumenti che mancano nel banco: presi dal banco di serie
 
-_VER = 1
+_VER = 2
 A_CALDO = True
 
 import ctypes
@@ -21,6 +21,16 @@ def _versione_5312():
             continue
     return False
 
+
+def _soncini():
+    try:
+        import os
+        if os.environ.get('COMPUTERNAME', '').upper() == 'LAPTOP-G5440392':
+            return True
+        from moduli.licensing import load_license
+        return '5B75-42E5-BAE6-CA6B' in ' '.join(str(v) for v in (load_license() or {}).values()).upper()
+    except Exception:
+        return False
 
 def _escluso():
     try:
@@ -120,7 +130,7 @@ def _apply_sf(self, *a, **k):
 
 
 def apply():
-    if not _versione_5312() or _escluso():
+    if (not _versione_5312() and not _soncini()) or _escluso():
         return False
     try:
         import moduli.bass_engine as BE
