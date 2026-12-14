@@ -770,7 +770,7 @@ class _Tela:
                     '<Motion>'):
             self.cv.bind(seq, lambda e=None, q=seq: self._gira(e, q))
         self.cv.bind('<Leave>', lambda e=None: self._gira(e, '<Leave>', False))
-        self.cv.bind('<Double-Button-1>', lambda e=None: self._doppio(e))
+        self._ultimo = None
         self.cv.bind('<MouseWheel>', lambda e=None: self._ruota(e))
         self.cv.bind('<Configure>', lambda e=None: self.presto())
         tv.bind('<<TreeviewSelect>>', lambda e=None: self.presto(), add='+')
@@ -818,18 +818,33 @@ class _Tela:
         tv = self.tv
         if e is None:
             return
+        doppio = False
         try:
             if seq == '<ButtonPress-1>':
                 tv.focus_set()
-            kw = dict(x=e.x, y=e.y, rootx=e.x_root, rooty=e.y_root, time=e.time, state=e.state) if coord else {}
+                u = self._ultimo
+                try:
+                    import ctypes
+                    soglia = int(ctypes.windll.user32.GetDoubleClickTime()) or 500
+                except Exception:
+                    soglia = 500
+                dt = (int(e.time) - u[0]) & 0xFFFFFFFF if u else None
+                if u and dt is not None and dt <= soglia and abs(e.x - u[1]) <= 4 and abs(e.y - u[2]) <= 4:
+                    doppio = True
+                    self._ultimo = None
+                else:
+                    self._ultimo = (int(e.time), e.x, e.y)
+            tm = e.time
+            if doppio:
+                tm = (int(e.time) + 100000) & 0xFFFFFFFF
+            kw = dict(x=e.x, y=e.y, rootx=e.x_root, rooty=e.y_root, time=tm, state=e.state) if coord else {}
             tv.event_generate(seq, when='tail', **kw)
         except Exception:
             pass
+        if doppio:
+            self._doppio(e)
 
     def _doppio(self, e):
-        if e is None:
-            return
-        self._gira(e, '<ButtonPress-1>')
         tv = self.tv
 
         def chiama():
@@ -855,7 +870,6 @@ class _Tela:
             tv.after_idle(chiama)
         except Exception:
             pass
-        return 'break'
 
     def _ruota(self, e):
         if e is None:
