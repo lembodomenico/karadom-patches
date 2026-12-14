@@ -1,6 +1,6 @@
 # 349 - MIDI: la misura segue i cambi nel brano
 
-_VER = 1
+_VER = 3
 A_CALDO = True
 
 
@@ -15,6 +15,17 @@ def _versione_5312():
         except Exception:
             continue
     return False
+
+
+def _escluso():
+    try:
+        from moduli.licensing import load_license
+        d = load_license() or {}
+        t = ' '.join(str(v) for v in d.values()).upper()
+        return ('VANZINI' in t or any(x in t for x in ('3DCB-B3E0-C35B-FAED', '605C-14CE-1283-C667',
+                                                        '1B25-7EF8-276F-092F', '013A-7810-D94B-9E58')))
+    except Exception:
+        return False
 
 
 def _spenta():
@@ -68,6 +79,15 @@ def battuta_al_tempo(mp, ms):
     return bat + int(q // n) + 1, int(q % n) + 1, n, d
 
 
+_ULTIMO = {}
+
+
+def _apri_ricorda(p, *a, **k):
+    mid = _apri_ricorda._prima(p, *a, **k)
+    _ULTIMO['p'], _ULTIMO['mid'] = p, mid
+    return mid
+
+
 def _extract(self, file_path):
     self._misure349 = None
     return type(self)._o349_extract(self, file_path)
@@ -78,7 +98,9 @@ def _extract_midi(self, filepath):
     try:
         if not _spenta():
             import moduli.midi_riparo as R
-            mp = _mappa_misure((getattr(R, '_o311_apri', None) or R.apri)(filepath))
+            u = _ULTIMO.get('mid') if _ULTIMO.get('p') == filepath else None
+            mp = _mappa_misure(u if u is not None else (getattr(R, '_o311_apri', None) or R.apri)(filepath))
+            _ULTIMO.clear()
             self._misure349 = mp
             self.time_signature_num, self.time_signature_den = mp['misure'][0][1], mp['misure'][0][2]
             if len(mp['misure']) > 1:
@@ -118,7 +140,7 @@ def _update_info_bar(self, time_ms):
 
 
 def apply():
-    if not _versione_5312():
+    if not _versione_5312() or _escluso():
         return False
     try:
         from moduli import engine as E
@@ -143,5 +165,12 @@ def apply():
             if '_o349_' + nome.lstrip('_') not in cls.__dict__:
                 setattr(cls, '_o349_' + nome.lstrip('_'), cls.__dict__[nome])
             setattr(cls, nome, nuova)
+    try:
+        import moduli.midi_riparo as R
+        if getattr(R.apri, '__name__', '') != '_apri_ricorda':
+            _apri_ricorda._prima = R.apri
+            R.apri = _apri_ricorda
+    except Exception as e:
+        print('[349] %s' % e)
     print('[349] MIDI: la misura segue i cambi nel brano (v%d)' % _VER)
     return True
