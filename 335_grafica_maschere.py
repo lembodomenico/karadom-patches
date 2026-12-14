@@ -742,6 +742,17 @@ def _barra_alta(self):
             giro(c)
     giro(barra)
     _ritocca_tondi(barra)
+    try:
+        ec = getattr(self, 'entry_cantante', None)
+        pl = getattr(self, '_g335_play', None)
+        if ec is not None and pl is not None and not getattr(ec, '_g335_vicino', False):
+            ec._g335_vicino = True
+            ec.pack_configure(padx=(5, 0))
+            ec.master.pack_configure(padx=(3, 0))
+            pl.master.pack_configure(padx=(0, 10))
+            pl.pack_configure(padx=(5, 2))
+    except Exception as e:
+        print('[335] cant vicino: %s' % e)
 
     self._g335_tondo = _tasto_tondo
 
@@ -834,6 +845,11 @@ class _Tela:
                     self._ultimo = None
                 else:
                     self._ultimo = (int(e.time), e.x, e.y)
+            if seq == '<ButtonPress-3>':
+                self._chiama(('<Button-3>', '<ButtonPress-3>'), e, '4', 'tasto destro')
+                return
+            if seq == '<ButtonRelease-3>':
+                return
             tm = e.time
             if doppio:
                 tm = (int(e.time) + 100000) & 0xFFFFFFFF
@@ -845,12 +861,15 @@ class _Tela:
             self._doppio(e)
 
     def _doppio(self, e):
+        self._chiama(('<Double-Button-1>', '<Double-1>'), e, '4', 'doppio click')
+
+    def _chiama(self, seqs, e, tipo, cosa):
         tv = self.tv
 
-        def chiama():
+        def fai():
             import re
             visti = []
-            for seq in ('<Double-Button-1>', '<Double-1>'):
+            for seq in seqs:
                 try:
                     s = tv.bind(seq) or ''
                 except Exception:
@@ -858,16 +877,20 @@ class _Tela:
                 for nome in re.findall(r'\[(\S+) %#', s):
                     if nome not in visti:
                         visti.append(nome)
+            try:
+                print('[335] %s: riga %s, comandi %d' % (cosa, tv.identify_row(e.y) or '-', len(visti)))
+            except Exception:
+                pass
             for nome in visti:
                 try:
                     r = tv.tk.call(nome, e.serial, e.num, 0, '??', '??', e.state, e.time, '??', e.x, e.y,
-                                   '??', 0, '??', '??', str(tv), '4', e.x_root, e.y_root, 0)
+                                   '??', 0, '??', '??', str(tv), tipo, e.x_root, e.y_root, 0)
                     if str(r) == 'break':
                         break
                 except Exception as ex:
-                    print('[335] doppio click: %s' % ex)
+                    print('[335] %s: %s' % (cosa, ex))
         try:
-            tv.after_idle(chiama)
+            tv.after_idle(fai)
         except Exception:
             pass
 
@@ -1100,14 +1123,11 @@ def _pl_tela(self):
         from moduli.i18n import _ as tr
     except Exception:
         tr = lambda x: x
-    QUOTA = 0.60
 
     def intest(cv, col, hh, larg):
         for n, x, w in col:
             if n == 'brano':
                 cv.create_text(x + S(10), hh / 2, text=tr('Brano'), fill=GRIGIO, font=f_int, anchor='w')
-                cv.create_text(x + int(w * QUOTA), hh / 2, text=tr('Artista'), fill=GRIGIO,
-                               font=f_int, anchor='w')
             elif n == 'ton':
                 cv.create_text(x + w / 2, hh / 2, text=tr('Ton'), fill=GRIGIO, font=f_int, anchor='center')
             elif n == 'ext':
@@ -1123,16 +1143,14 @@ def _pl_tela(self):
                 if iid not in dati:
                     cv.create_text(x + S(10), ym, text=testo, fill=GIALLO, font=f_art, anchor='w')
                     continue
-                if ' - ' in testo:
-                    art, tit = testo.split(' - ', 1)
-                else:
-                    art, tit = '', testo
-                wt = int(w * QUOTA) - S(18)
-                cv.create_text(x + S(10), ym, text=_corto(self, tit.strip(), f_tit, wt), fill=GIALLO,
+                try:
+                    pf = str((dati.get(iid) or {}).get('path') or '')
+                    if pf and not pf.lower().startswith(('http', 'kdmonline:')):
+                        testo = os.path.splitext(os.path.basename(pf.replace('/', os.sep)))[0] or testo
+                except Exception:
+                    pass
+                cv.create_text(x + S(10), ym, text=_corto(self, testo.strip(), f_tit, w - S(18)), fill=GIALLO,
                                font=f_tit, anchor='w')
-                if art:
-                    cv.create_text(x + int(w * QUOTA), ym, text=_corto(self, art.strip(), f_art,
-                                   w - int(w * QUOTA) - S(8)), fill=GIALLO, font=f_art, anchor='w')
             elif c == 'ton' and iid in dati:
                 _pastiglia(self, cv, x + w / 2, ym, v[1], f_ton, GIALLO)
             elif c == 'ext' and iid in dati:
