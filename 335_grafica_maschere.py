@@ -933,7 +933,14 @@ class _Tela:
                 cv.create_rectangle(0, y, larg, y + h, fill=fondo, outline='')
                 self.riga(cv, iid, vals, col, y, h, larg, scelta, n)
                 if scelta:
-                    cv.create_rectangle(0, y, S(4) if not HC[0] else S(8), y + h, fill=C_SEL_BAR, outline='')
+                    if K['sel_contorno']:
+                        sx = -S(6) if tv is getattr(self.lib, '_pl_tree', None) else S(1)
+                        cv.create_rectangle(sx, y + S(1), larg - S(2), y + h - S(2), fill='',
+                                            outline=K['sel_contorno'], width=S(3))
+                    if tv is not getattr(self.lib, '_pl_tree', None):
+                        cv.create_rectangle(0, y, S(4) if not HC[0] else S(8), y + h, fill=C_SEL_BAR, outline='')
+            if tv is getattr(self.lib, '_pl_tree', None):
+                _pl_sel_tasti(self.lib)
         except Exception as e:
             print('[335] tela: %s' % e)
 
@@ -1597,6 +1604,39 @@ def _tondo(cv, c, o):
     return it
 
 
+def _pl_sel_tasti(self):
+    cv = getattr(self, '_pl_btn_canvas', None)
+    tv = getattr(self, '_pl_tree', None)
+    if cv is None or tv is None:
+        return
+    try:
+        cv.delete('g335sel')
+        S = self._S
+        try:
+            dy = tv.winfo_rooty() - cv.winfo_rooty()
+        except Exception:
+            dy = 0
+        larg = max(cv.winfo_width(), S(95))
+        for iid in tv.selection():
+            try:
+                bb = tv.bbox(iid)
+            except Exception:
+                bb = None
+            if not bb:
+                continue
+            y0, y1 = bb[1] + dy, bb[1] + dy + bb[3]
+            fondo = cv.create_rectangle(0, y0, larg, y1, fill=C_SEL, outline='', tags=('g335sel', 'g335self'))
+            cv.tag_lower(fondo)
+            cv.create_rectangle(0, y0, S(K['barra']), y1, fill=C_SEL_BAR, outline='', tags=('g335sel', 'g335sop'))
+            if K['sel_contorno']:
+                cv.create_rectangle(S(1), y0 + S(1), larg + S(6), y1 - S(2), fill='', outline=K['sel_contorno'],
+                                    width=S(3), tags=('g335sel', 'g335sop'))
+            cv.tag_lower('g335self')
+            cv.tag_raise('g335sop')
+    except Exception as e:
+        print('[335] riga scelta playlist: %s' % e)
+
+
 def _pl_tasti_riga(self):
     cv = getattr(self, '_pl_btn_canvas', None)
     if cv is None:
@@ -1632,6 +1672,7 @@ def _pl_tasti_riga(self):
                 cv.itemconfig(it, fill=K['tasto_txt'])
     except Exception as e:
         print('[335] tasti playlist: %s' % e)
+    _pl_sel_tasti(self)
 
 
 def _alterna(tr):
