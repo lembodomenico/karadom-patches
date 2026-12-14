@@ -1,6 +1,6 @@
 # 311 - midi m-live: sillabe sulle note della melodia
 
-_VER = 3
+_VER = 4
 
 
 def _versione_5312():
@@ -99,7 +99,7 @@ def _sinalefe(sill, quante):
     i = 0
     while quante > 0 and i < len(sill) - 1:
         a, b = sill[i], sill[i + 1]
-        if a[1] and a[0][-1:] in _VOC and b[0][:1] in _VOC:
+        if a[1] and a[0][-1:] in _VOC and b[0][:1] in _VOC and not (len(b) > 2 and b[2]):
             a[0] = a[0] + ' ' + b[0]
             a[1] = b[1]
             del sill[i + 1]
@@ -108,6 +108,40 @@ def _sinalefe(sill, quante):
             i += 1
     return sill
 
+
+def _metti(sill, nn, tpb, t0, t1):
+    if len(sill) > len(nn):
+        sill = _sinalefe(sill, len(sill) - len(nn))
+    if len(nn) > len(sill):
+        togli = set(sorted(range(1, len(nn)), key=lambda k: (nn[k][1], -k))[:len(nn) - len(sill)])
+        nn = [x for k, x in enumerate(nn) if k not in togli]
+    tempi = []
+    if nn:
+        for k in range(len(sill)):
+            if k < len(nn):
+                tempi.append(nn[k][0])
+            else:
+                tempi.append(nn[-1][0] + (k - len(nn) + 1) * tpb // 4)
+    else:
+        passo = (min(t1, t0 + 15 * tpb * 2) - t0) / max(1, len(sill))
+        tempi = [int(t0 + k * passo) for k in range(len(sill))]
+    return sill, tempi
+
+
+def _note_per_riga(righe_s, nn, tpb):
+    L = len(righe_s)
+    if L < 2 or len(nn) < L:
+        return None
+    pause = sorted(((nn[k + 1][0] - nn[k][0] - nn[k][1], k) for k in range(len(nn) - 1)), reverse=True)
+    if pause[L - 2][0] < tpb // 4 or (len(pause) >= L and pause[L - 2][0] < 1.5 * max(1, pause[L - 1][0])):
+        return None
+    tagli = sorted(k + 1 for _, k in pause[:L - 1])
+    gruppi = [nn[a:b] for a, b in zip([0] + tagli, tagli + [len(nn)])]
+    for x, g in zip(righe_s, gruppi):
+        unibili = sum(1 for a, b in zip(x, x[1:]) if a[1] and a[0][-1:] in _VOC and b[0][:1] in _VOC)
+        if not g or len(x) - len(g) > unibili or len(g) > 2 * len(x) + 2:
+            return None
+    return gruppi
 
 def _aggiungi_sillabe(mid):
     import mido
@@ -177,29 +211,23 @@ def _aggiungi_sillabe(mid):
     lyr = []
     for pi, ((t0, righe), t1) in enumerate(zip(vere, fine)):
         nn = [x for x in note[best] if t0 <= x[0] < t1]
-        sill = []
-        for ri, r in enumerate(righe):
-            s = _sillabe_riga(r)
-            if s:
-                s[0].append(True)
-            sill.extend(s)
-        if not sill:
+        righe_s = []
+        for r in righe:
+            x = _sillabe_riga(r)
+            if x:
+                x[0].append(True)
+                righe_s.append(x)
+        if not righe_s:
             continue
-        if len(sill) > len(nn):
-            sill = _sinalefe(sill, len(sill) - len(nn))
-        if len(nn) > len(sill):
-            togli = sorted(range(1, len(nn)), key=lambda k: nn[k][1])[:len(nn) - len(sill)]
-            nn = [x for k, x in enumerate(nn) if k not in set(togli)]
-        tempi = []
-        if nn:
-            for k in range(len(sill)):
-                if k < len(nn):
-                    tempi.append(nn[k][0])
-                else:
-                    tempi.append(nn[-1][0] + (k - len(nn) + 1) * tpb // 4)
+        gruppi = _note_per_riga(righe_s, nn, tpb)
+        if gruppi:
+            sill, tempi = [], []
+            for x, g in zip(righe_s, gruppi):
+                a, b = _metti(x, g, tpb, t0, t1)
+                sill += a
+                tempi += b
         else:
-            passo = (min(t1, t0 + 15 * tpb * 2) - t0) / max(1, len(sill))
-            tempi = [int(t0 + k * passo) for k in range(len(sill))]
+            sill, tempi = _metti([y for x in righe_s for y in x], nn, tpb, t0, t1)
         prima = True
         for s, tk in zip(sill, tempi):
             inizio_riga = len(s) > 2 and s[2]
