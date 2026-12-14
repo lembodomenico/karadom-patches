@@ -301,8 +301,6 @@ def _intercetta(self, fn, *a, **k):
                     o['fill'] = K['tasto_txt']
                 break
             if t.startswith('txt_brano_') or t.startswith('txt_cantante_'):
-                if HC[0]:
-                    o['fill'] = K['testo']
                 break
             if t.startswith('txt_ton_') and len(c) >= 2:
                 v = str(o.get('text', '')).strip()
@@ -317,8 +315,6 @@ def _intercetta(self, fn, *a, **k):
                    tags=('g335', 'g335_' + t[8:], 'g335p_' + t[8:], t[8:]))
                 c = (x0 + w / 2.0, c[1]) + tuple(c[2:])
                 o['anchor'] = 'center'
-                if HC[0]:
-                    o['fill'] = K['testo']
                 break
             if t.startswith('txt_ext_') and len(c) >= 2:
                 v = str(o.get('text', '')).strip().upper()
@@ -1119,7 +1115,7 @@ def _pl_tela(self):
     except Exception:
         pass
     if HC[0]:
-        GIALLO, GRIGIO = K['testo'], C_INTEST_TXT
+        GRIGIO = C_INTEST_TXT
     try:
         from moduli.i18n import _ as tr
     except Exception:
