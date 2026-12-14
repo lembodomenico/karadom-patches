@@ -779,8 +779,9 @@ class _Tela:
         self.hh = lib._S(26)
         for seq in ('<ButtonPress-1>', '<ButtonRelease-1>', '<B1-Motion>', '<ButtonPress-3>', '<ButtonRelease-3>',
                     '<Motion>'):
-            self.cv.bind(seq, lambda e=None, q=seq: self._gira(e, q))
-        self.cv.bind('<Leave>', lambda e=None: self._gira(e, '<Leave>', False))
+            self.cv.bind(seq, lambda e=None, q=seq: (self._gira(e, q), 'break')[1])
+        self.cv.bind('<Leave>', lambda e=None: (self._gira(e, '<Leave>', False), 'break')[1])
+        self.cv._custom_context_menu = True
         self._ultimo = None
         self.cv.bind('<MouseWheel>', lambda e=None: self._ruota(e))
         self.cv.bind('<Configure>', lambda e=None: self.presto())
