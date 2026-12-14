@@ -1,9 +1,9 @@
-# 335 - # 335 - grafica di scaletta, playlist, richieste, preferiti e youtube
+# 335 - grafica di scaletta, playlist, richieste, preferiti e youtube
 
 import os
 import sys
 
-_VER = 18
+_VER = 20
 A_CALDO = False
 
 
@@ -722,6 +722,8 @@ def _barra_alta(self):
                         w.master.configure(bg=K['testo'])
                         w.pack_configure(padx=1, pady=1)
                 elif t in tasti:
+                    if t == '\u25b6':
+                        self._g335_play = w
                     col = tasti[t] if t != '\u2715' else '#64748b'
                     w.configure(bg=col, fg='white', activebackground=col, activeforeground='white')
                 corn = getattr(self, '_cornice_aggiungi', None)
@@ -768,6 +770,7 @@ class _Tela:
                     '<Motion>'):
             self.cv.bind(seq, lambda e=None, q=seq: self._gira(e, q))
         self.cv.bind('<Leave>', lambda e=None: self._gira(e, '<Leave>', False))
+        self.cv.bind('<Double-Button-1>', lambda e=None: self._doppio(e))
         self.cv.bind('<MouseWheel>', lambda e=None: self._ruota(e))
         self.cv.bind('<Configure>', lambda e=None: self.presto())
         tv.bind('<<TreeviewSelect>>', lambda e=None: self.presto(), add='+')
@@ -822,6 +825,37 @@ class _Tela:
             tv.event_generate(seq, when='tail', **kw)
         except Exception:
             pass
+
+    def _doppio(self, e):
+        if e is None:
+            return
+        self._gira(e, '<ButtonPress-1>')
+        tv = self.tv
+
+        def chiama():
+            import re
+            visti = []
+            for seq in ('<Double-Button-1>', '<Double-1>'):
+                try:
+                    s = tv.bind(seq) or ''
+                except Exception:
+                    s = ''
+                for nome in re.findall(r'\[(\S+) %#', s):
+                    if nome not in visti:
+                        visti.append(nome)
+            for nome in visti:
+                try:
+                    r = tv.tk.call(nome, e.serial, e.num, 0, '??', '??', e.state, e.time, '??', e.x, e.y,
+                                   '??', 0, '??', '??', str(tv), '4', e.x_root, e.y_root, 0)
+                    if str(r) == 'break':
+                        break
+                except Exception as ex:
+                    print('[335] doppio click: %s' % ex)
+        try:
+            tv.after_idle(chiama)
+        except Exception:
+            pass
+        return 'break'
 
     def _ruota(self, e):
         if e is None:
@@ -1146,7 +1180,7 @@ def _img_tonda(w, col, lato, bordo=None, largo=None, icona=None):
     rgb = w.winfo_rgb(col)
     fill = (rgb[0] // 256, rgb[1] // 256, rgb[2] // 256, 255)
     d = ImageDraw.Draw(big)
-    rr = int(lato * k * 0.26)
+    rr = int(k * max(3, min(5, round(lato * 0.12))))
     if bordo:
         bb = w.winfo_rgb(bordo)
         d.rounded_rectangle((0, 0, largo * k - 1, lato * k - 1), rr, fill=(bb[0] // 256, bb[1] // 256, bb[2] // 256, 255))
@@ -1518,7 +1552,7 @@ def _quadro(c, gap=0):
 
 def _tondo(cv, c, o):
     x1, y1, x2, y2 = [float(v) for v in c[:4]]
-    rr = max(2.0, min(x2 - x1, y2 - y1) * 0.32)
+    rr = max(2.0, min(5.0, min(x2 - x1, y2 - y1) * 0.14))
     p = (x1 + rr, y1, x2 - rr, y1, x2, y1, x2, y1 + rr, x2, y2 - rr, x2, y2, x2 - rr, y2, x1 + rr, y2, x1, y2,
          x1, y2 - rr, x1, y1 + rr, x1, y1)
     o = dict(o)
@@ -1715,8 +1749,66 @@ def _yt_aggancia():
             print('[335] youtube scheda: %s' % e)
         return r
 
+    def _layout_top(self, *a, **k):
+        r = P._o335_layout(self, *a, **k)
+        try:
+            if not _spenta():
+                fila = [getattr(self, n, None) for n in ('btn_cerca', 'btn_karaoke', 'btn_download', 'btn_incolla',
+                                                         'btn_devoc')]
+                fila = [w for w in fila if w is not None and w.winfo_manager() == 'place']
+                if getattr(self, 'btn_karaoke', None) in fila and len(fila) >= 2:
+                    dove = [w.place_info() for w in fila]
+                    x = min(int(float(d['x'])) for d in dove)
+                    larghi = max(int(float(d['width'])) for d in dove)
+                    nat = max(getattr(w, '_g335_nat', 0) for w in fila)
+                    if 20 < nat < larghi:
+                        larghi = nat
+                    S = getattr(Y, 'S', None) or (lambda v: v)
+                    top = self._top
+                    ox = top.winfo_rootx()
+                    lib = getattr(getattr(self, 'system', None), 'libreria', None)
+
+                    def bordo(w):
+                        try:
+                            if w is None or not w.winfo_viewable():
+                                return None
+                            im = getattr(w, '_g335img', None)
+                            dentro = max(0, (w.winfo_width() - im.width()) // 2) if im is not None else 0
+                            return w.winfo_rootx() - ox + dentro
+                        except Exception:
+                            return None
+                    passo = larghi + S(5)
+                    ev = bordo(getattr(lib, '_e343_tasto', None))
+                    if ev is not None:
+                        ev = min(ev, top.winfo_width() - passo * len(fila) + S(5) - S(4))
+                    if ev is not None and ev > x:
+                        x = ev
+                        es = getattr(self, 'entry_search', None)
+                        if es is not None and es.winfo_manager() == 'place':
+                            ei = es.place_info()
+                            ex = int(float(ei['x']))
+                            if x - S(4) - ex > 60:
+                                es.place(x=ex, y=int(float(ei['y'])), width=x - S(4) - ex, height=int(float(ei['height'])))
+                    for w, d in zip(fila, dove):
+                        w.place(x=x, y=int(float(d['y'])), width=larghi, height=int(float(d['height'])))
+                        x += passo
+                    sf = getattr(self, 'btn_sfoglia', None)
+                    pl = bordo(getattr(lib, '_g335_play', None))
+                    if sf is not None and pl is not None and sf.winfo_manager() == 'place':
+                        si = sf.place_info()
+                        im = getattr(sf, '_g335img', None)
+                        sw = im.width() if im is not None else int(float(si['width']))
+                        sf.place(x=pl, y=int(float(si['y'])), width=sw, height=int(float(si['height'])))
+        except Exception as e:
+            print('[335] youtube barra: %s' % e)
+        return r
+
+    if '_o335_layout' not in P.__dict__ and hasattr(P, '_layout_top'):
+        P._o335_layout = P._layout_top
     P._build_ui = _build_ui
     P._card_risultato = _card_risultato
+    if '_o335_layout' in P.__dict__:
+        P._layout_top = _layout_top
     P._ver335 = _VER
 
 
