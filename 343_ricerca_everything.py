@@ -5,7 +5,7 @@ import sys
 import threading
 import time
 
-_VER = 5
+_VER = 6
 A_CALDO = True
 
 
@@ -90,7 +90,6 @@ _st = {'dll': None, 'dll_err': None}
 
 
 def _exe():
-    """Everything.exe installato (registro di Windows, poi le cartelle solite). None = non installato."""
     cand = []
     try:
         import winreg
@@ -165,7 +164,6 @@ def _dll():
 
 
 def _versione():
-    """'1.4.1.1028' se Everything e' acceso e risponde, altrimenti ''."""
     try:
         d = _dll()
         with _lock:
@@ -183,7 +181,6 @@ def _installato():
 
 
 def _accendi(aspetta=0.0):
-    """Se Everything e' installato ma spento, lo accende in sottofondo (-startup)."""
     if _versione():
         return True
     exe = _exe()
@@ -205,7 +202,6 @@ def _accendi(aspetta=0.0):
 
 
 def _pezzi(testo):
-    """Il testo del campo spezzato come lo spezza KaraDom: '*' oppure spazi, '.mp3' = tipo di file."""
     import re
     t = (testo or '').lower().strip()
     grezzi = [p.strip() for p in t.split('*') if p.strip()] if '*' in t else [p for p in re.split(r'\s+', t) if p]
@@ -239,7 +235,6 @@ def _dischi_scelti():
 
 
 def _dischi_pc():
-    """[(lettera, descrizione)] dei dischi del PC (fissi, rimovibili, di rete)."""
     out = []
     try:
         import ctypes
@@ -263,35 +258,68 @@ def _dischi_pc():
     return out
 
 
+_GRUPPI_MIDI = ('mid', 'midi', 'kar', 'rmi')
+_GRUPPI_ALTRI = ('cdg', 'kfn', 'kdb')
+
+
+def _gruppi(tipi):
+    a = [x for x in tipi if x in _AUDIO and x not in _GRUPPI_MIDI and x not in _GRUPPI_ALTRI]
+    mp3 = [x for x in a if x == 'mp3']
+    a = [x for x in a if x != 'mp3']
+    v = [x for x in tipi if x in _VIDEO]
+    m = [x for x in tipi if x in _GRUPPI_MIDI]
+    r = [x for x in tipi if x not in a and x not in mp3 and x not in v and x not in m]
+    return [g for g in (mp3, a, v, m, r) if g]
+
+
+def _peso343(v):
+    e = (v.get('ext') or '').lower()
+    if e == 'mp3':
+        return 0
+    if e in _GRUPPI_MIDI:
+        return 3
+    if e in _GRUPPI_ALTRI:
+        return 4
+    if e in _VIDEO:
+        return 2
+    return 1 if e in _AUDIO else 5
+
+
 def _cerca(testo, quanti=_TETTO):
-    """Percorsi trovati da Everything (None = Everything non risponde)."""
     import ctypes
     q, parole = _domanda(testo)
     if not parole:
         return []
+    pz, tipi = _pezzi(testo)
+    tipi = [x for x in tipi if x in _EST] or list(_EST)
+    resto = q[q.index(' '):] if ' ' in q else ''
     d = _dll()
     dischi = _dischi_scelti()
     buf = ctypes.create_unicode_buffer(2048)
     out = []
     with _lock:
-        d.Everything_SetSearchW(q)
-        d.Everything_SetMax(quanti * 3)
-        d.Everything_SetRequestFlags(0x4)
-        d.Everything_SetSort(1)
-        if not d.Everything_QueryW(1):
-            return None
-        n = d.Everything_GetNumResults()
-        for i in range(n):
-            d.Everything_GetResultFullPathNameW(i, buf, 2048)
-            p = buf.value
-            pl = p.lower()
-            if '\\$recycle.bin\\' in pl or '\\$windows.~' in pl:
-                continue
-            if dischi and p[:1].upper() not in dischi:
-                continue
-            out.append(p)
-            if len(out) >= quanti:
+        for g in _gruppi(tipi):
+            manca = quanti - len(out)
+            if manca <= 0:
                 break
+            d.Everything_SetSearchW(('ext:' + ';'.join(g) + resto).strip())
+            d.Everything_SetMax(manca * 3)
+            d.Everything_SetRequestFlags(0x4)
+            d.Everything_SetSort(1)
+            if not d.Everything_QueryW(1):
+                return None if not out else out
+            n = d.Everything_GetNumResults()
+            for i in range(n):
+                d.Everything_GetResultFullPathNameW(i, buf, 2048)
+                p = buf.value
+                pl = p.lower()
+                if '\\$recycle.bin\\' in pl or '\\$windows.~' in pl:
+                    continue
+                if dischi and p[:1].upper() not in dischi:
+                    continue
+                out.append(p)
+                if len(out) >= quanti:
+                    break
     return out
 
 
@@ -312,7 +340,6 @@ def _voce(p):
 
 
 def _ini():
-    """Everything.ini delle impostazioni: in %APPDATA%\\Everything se app_data=1, se no accanto all'exe."""
     exe = _exe()
     if not exe:
         return None
@@ -343,7 +370,6 @@ def _leggi_ini_valore(f, chiave):
 
 
 def _scrivi_ini_valore(f, chiave, valore):
-    """Cambia SOLO la riga chiave=... (se manca la aggiunge in fondo alla sezione [Everything])."""
     grezzo = open(f, 'rb').read() if os.path.isfile(f) else b''
     bom = grezzo.startswith(b'\xef\xbb\xbf')
     testo = grezzo[3:].decode('utf-8', 'replace') if bom else grezzo.decode('utf-8', 'replace')
@@ -370,7 +396,6 @@ def _scrivi_ini_valore(f, chiave, valore):
 
 
 def _imposta_filtro(valore):
-    """Chiude Everything, cambia include_only_files, lo riaccende. Ritorna (ok, messaggio)."""
     import subprocess
     exe = _exe()
     f = _ini()
@@ -412,9 +437,6 @@ def _attivo(lib):
 
 
 def _senza_blu(e, via):
-    """v3 [13-12-2026] Utente: "non mettere il bordo blu quando e' abilitato everything". Il bordo blu del campo
-    quando ci si scrive lo mette la grafica 335 (highlightcolor). Con Everything acceso il bordo resta del colore
-    di quando il campo non e' attivo; spento torna com'era."""
     try:
         if e is None or not e.winfo_exists():
             return
@@ -549,11 +571,6 @@ def _ridisegna_tutti():
 
 
 def _riga_everything(lib):
-    """v3 [13-12-2026] Utente: "quando e' abilitato voglio anche che funzioni nelle righe aggiunte". Il campo che si
-    apre sul brano di una riga (_sc_edit_brano, scritto dalla 029, tendina spostata dalla 333) con Everything
-    acceso cerca con Everything: il tasto premuto non chiama piu' la ricerca della riga ma questa; i risultati
-    vanno nella STESSA tendina e in _sc_brano_sugg_results, quindi scegliere (clic, frecce, Invio) resta quello di
-    KaraDom. La posizione della tendina si ricava dal campo come fa KaraDom (x, y+altezza+2, stessa larghezza)."""
     import tkinter as tk
     en = getattr(lib, '_sc_edit_entry', None)
     fr = getattr(lib, '_sc_brano_sugg', None)
@@ -616,11 +633,7 @@ def _riga_everything(lib):
             if trovati is None:
                 return
             voci = [_voce(p) for p in trovati]
-            try:
-                from moduli.libreria_search_mixin import _peso_tipo
-                voci.sort(key=_peso_tipo)
-            except Exception:
-                pass
+            voci.sort(key=_peso343)
             _log('riga "%s": %d trovati in %.0f ms' % (testo, len(voci), (time.perf_counter() - t0) * 1000))
             try:
                 lib.parent.after(0, lambda: mostra(voci, g))
@@ -848,11 +861,7 @@ def apply():
                     pass
                 return
             voci = [_voce(p) for p in trovati]
-            try:
-                from moduli.libreria_search_mixin import _peso_tipo
-                voci.sort(key=_peso_tipo)
-            except Exception:
-                pass
+            voci.sort(key=_peso343)
             _log('"%s": %d trovati in %.0f ms' % (low, len(voci), (time.perf_counter() - t0) * 1000))
 
             def mostra():
