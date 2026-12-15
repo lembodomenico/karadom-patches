@@ -279,7 +279,8 @@
     "366_convertitore_video.py",
     "367_impostazioni.py",
     "368_youtube_senza_buchi.py",
-    "369_testo_scandito.py"
+    "369_testo_scandito.py",
+    "370_giunte_pulite.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -561,6 +562,7 @@
     "366_convertitore_video.py": "9c972c5f5060b3b8",
     "367_impostazioni.py": "605fd09e23465cac",
     "368_youtube_senza_buchi.py": "a3debbff044b17c8",
-    "369_testo_scandito.py": "8aeeb51a5e6de996"
+    "369_testo_scandito.py": "8aeeb51a5e6de996",
+    "370_giunte_pulite.py": "e95b42b98a8d9035"
   }
 }
