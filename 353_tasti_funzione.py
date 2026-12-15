@@ -1,51 +1,51 @@
 # 353 - tasti della maschera principale: riquadro scuro, bordo luminoso, icona e nome
 
-_VER = 36
+_VER = 37
 A_CALDO = True
 
 # sigla -> (nome, nome inglese, colore del bordo, colori "da fermo" usati da KaraDom, fila)
 _TASTI = {
-    'SMP': ('Jingle', 'Jingle', '#00ff6a', ('#28a745',), 'alto'),
-    'OVT': ('Testo', 'Text', '#ff9500', ('#e67e22',), 'alto'),
-    'OVF': ('Immagine', 'Image', '#e030ff', ('#9c27b0',), 'alto'),
-    'MIM': ('Mixer', 'Mixer', '#ff1744', ('#dc3545',), 'alto'),
-    'KMN': ('Monitor', 'Monitor', '#00e5ff', ('#17a2b8',), 'alto'),
-    'REC': ('Registra', 'Record', '#ff0028', ('#b91c1c', '#7f1d1d'), 'alto'),
-    'SOT': ('Sottofondo', 'Background', '#00ff88', ('#6366f1',), 'alto'),
-    'ASS': ('Assistenza', 'Support', '#6d70ff', ('#6366f1',), 'alto'),
-    'PB': ('Piano bar', 'Piano bar', '#c2ccdb', ('#4a4a4a',), 'alto'),
-    'AUT': ('Auto', 'Auto', '#c2ccdb', ('#4a4a4a',), 'alto'),
-    'SCA': ('Scaletta', 'Setlist', '#00a3ff', ('#0078d7',), 'basso'),
-    'YTD': ('YouTube', 'YouTube', '#ff0033', ('#ff0000',), 'basso'),
-    'PRE': ('Richieste', 'Requests', '#c2ccdb', ('#555555',), 'basso'),
-    'DDB': ('Svuota', 'Clear', '#ff1466', ('#dc3545',), 'basso'),
-    'DJS': ('DJ', 'DJ', '#a833ff', ('#8b5cf6',), 'basso'),
-    'PBS': ('Piano bar', 'Piano bar', '#c2ccdb', ('#4a4a4a',), 'sinistra'),      # le copie in basso di PB e AUT
-    'AUS': ('Auto', 'Auto', '#c2ccdb', ('#4a4a4a',), 'sinistra'),
-    'SYT': ('Sync Text', 'Sync Text', '#00ff88', ('#16a34a',), 'sinistra'),
-    'EDT': ('Editor Timestamp', 'Timestamp Editor', '#ffb300', ('#d97706',), 'sinistra'),
-    'ASR': ('Assistenza remota', 'Remote support', '#29b6ff', ('#0284c7',), 'sinistra'),
+    'SMP': ('Jingle', 'Jingle', '#22f03c', ('#28a745',), 'alto'),
+    'OVT': ('Testo', 'Text', '#ff9800', ('#e67e22',), 'alto'),
+    'OVF': ('Immagine', 'Image', '#ff30e6', ('#9c27b0',), 'alto'),
+    'MIM': ('Mixer', 'Mixer', '#fff000', ('#dc3545',), 'alto'),
+    'KMN': ('Monitor', 'Monitor', '#00f0ff', ('#17a2b8',), 'alto'),
+    'REC': ('Registra', 'Record', '#ff0022', ('#b91c1c', '#7f1d1d'), 'alto'),
+    'SOT': ('Sottofondo', 'Background', '#00d99a', ('#6366f1',), 'alto'),
+    'ASS': ('Assistenza', 'Support', '#a3acff', ('#6366f1',), 'alto'),
+    'PB': ('Piano bar', 'Piano bar', '#e8eef8', ('#4a4a4a',), 'alto'),
+    'AUT': ('Auto', 'Auto', '#ffa592', ('#4a4a4a',), 'alto'),
+    'SCA': ('Scaletta', 'Setlist', '#1c64ff', ('#0078d7',), 'basso'),
+    'YTD': ('YouTube', 'YouTube', '#ff6233', ('#ff0000',), 'basso'),
+    'PRE': ('Richieste', 'Requests', '#d8b04a', ('#555555',), 'basso'),
+    'DDB': ('Svuota', 'Clear', '#ff3d8b', ('#dc3545',), 'basso'),
+    'DJS': ('DJ', 'DJ', '#7a1cff', ('#8b5cf6',), 'basso'),
+    'PBS': ('Piano bar', 'Piano bar', '#e8eef8', ('#4a4a4a',), 'sinistra'),      # le copie in basso di PB e AUT
+    'AUS': ('Auto', 'Auto', '#ffa592', ('#4a4a4a',), 'sinistra'),
+    'SYT': ('Sync Text', 'Sync Text', '#b4f000', ('#16a34a',), 'sinistra'),
+    'EDT': ('Editor Timestamp', 'Timestamp Editor', '#c868ff', ('#d97706',), 'sinistra'),
+    'ASR': ('Assistenza remota', 'Remote support', '#18a8ff', ('#0284c7',), 'sinistra'),
 }
 # colore del nome a tasto fermo (acceso = bianco)
 _SCRITTE = {
-    'SMP': '#7dffb0', 'OVT': '#ffd24a', 'OVF': '#ffa6ff', 'MIM': '#ffb08a', 'KMN': '#7df4ff', 'REC': '#ff9a9a',
-    'SOT': '#c8ff5a', 'ASS': '#b9c4ff', 'PB': '#ffe89a', 'AUT': '#8affd8',
-    'SCA': '#7dd3ff', 'YTD': '#ffa0a0', 'PRE': '#ffe04a', 'DDB': '#ffa8d4', 'DJS': '#d9b0ff',
-    'PBS': '#ffe89a', 'AUS': '#8affd8', 'SYT': '#7dffb0', 'EDT': '#ffd24a', 'ASR': '#9fe0ff',
+    'SMP': '#64f476', 'OVT': '#ffb74c', 'OVF': '#ff93f2', 'MIM': '#fff44c', 'KMN': '#4cf4ff', 'REC': '#ff99a7',
+    'SOT': '#4ce4b8', 'ASS': '#bfc5ff', 'PB': '#eff3fa', 'AUT': '#ffc0b3',
+    'SCA': '#89aeff', 'YTD': '#ff9f83', 'PRE': '#e4c880', 'DDB': '#ff9ac3', 'DJS': '#ba89ff',
+    'PBS': '#eff3fa', 'AUS': '#ffc0b3', 'SYT': '#caf44c', 'EDT': '#dda3ff', 'ASR': '#5dc2ff',
 }
 # icona del tasto (stessa serie per tutti) e sua tinta, dall'alto in basso
 _DISEGNI = {
-    'SMP': ('music-notes', '#fff096', '#f08c00'), 'OVT': ('text-aa', '#fff2c8', '#ffa51e'),
-    'OVF': ('image', '#ffe6ff', '#f06eff'), 'MIM': ('sliders-horizontal', '#ffe6de', '#ff6a6a'),
-    'KMN': ('monitor', '#e6feff', '#2fdcff'), 'REC': ('record', '#ff9a9a', '#ff1e32'),
-    'SOT': ('speaker-high', '#e4ffe9', '#3df59a'), 'ASS': ('headset', '#eef0ff', '#9aa6ff'),
-    'PB': ('martini', '#fff6d8', '#ffc84a'), 'AUT': ('magic-wand', '#e2fff4', '#5cf0c0'),
-    'SCA': ('list-bullets', '#e2f5ff', '#3db4ff'), 'YTD': ('youtube-logo', '#ff8080', '#ff1030'),
-    'PRE': ('bell-ringing', '#fff6b8', '#ffb81e'), 'DDB': ('trash', '#ffe0ee', '#ff6aa8'),
-    'DJS': ('vinyl-record', '#f4e6ff', '#b478ff'),
-    'PBS': ('martini', '#fff6d8', '#ffc84a'), 'AUS': ('magic-wand', '#e2fff4', '#5cf0c0'),
-    'SYT': ('subtitles', '#e4ffe9', '#3df59a'), 'EDT': ('timer', '#fff6d8', '#ffc84a'),
-    'ASR': ('lifebuoy', '#e2f5ff', '#3db4ff'),
+    'SMP': ('music-notes', '#d7fcdc', '#3df253'), 'OVT': ('text-aa', '#ffecd1', '#ffa41f'),
+    'OVF': ('image', '#ffdafa', '#ff49e9'), 'MIM': ('sliders-horizontal', '#fffcd1', '#fff21f'),
+    'KMN': ('monitor', '#d1fcff', '#1ff2ff'), 'REC': ('record', '#ffd1d7', '#ff1f3d'),
+    'SOT': ('speaker-high', '#d1f8ed', '#1fdea6'), 'ASS': ('headset', '#eef0ff', '#aeb6ff'),
+    'PB': ('martini', '#fbfcfe', '#ebf0f9'), 'AUT': ('magic-wand', '#ffefeb', '#ffb09f'),
+    'SCA': ('list-bullets', '#d6e3ff', '#3777ff'), 'YTD': ('youtube-logo', '#ffe3da', '#ff754b'),
+    'PRE': ('bell-ringing', '#f8f1de', '#ddb960'), 'DDB': ('trash', '#ffdcea', '#ff5499'),
+    'DJS': ('vinyl-record', '#e7d6ff', '#8a37ff'),
+    'PBS': ('martini', '#fbfcfe', '#ebf0f9'), 'AUS': ('magic-wand', '#ffefeb', '#ffb09f'),
+    'SYT': ('subtitles', '#f2fcd1', '#bdf21f'), 'EDT': ('timer', '#f5e4ff', '#cf7aff'),
+    'ASR': ('lifebuoy', '#d5efff', '#34b2ff'),
 }
 # tasti rapidi in piccolo sotto i nomi (False = come prima)
 _CON_RAPIDI = True
@@ -183,6 +183,9 @@ def _riquadro(w, h, colore, barra, forza, acceso, lampo, m, raggio):
     ImageDraw.Draw(dentro).rounded_rectangle(box, R, fill=255)
     base = _rgb(_FONDO)
     tinta = 0.50 + 0.12 * forza + (0.22 if acceso else 0.0)
+    # i colori molto luminosi hanno l'interno piu' scuro: il nome resta leggibile
+    lum = sum(k * (v / 255.0) ** 2.2 for k, v in zip((0.2126, 0.7152, 0.0722), col))
+    tinta *= min(1.0, (0.20 / max(0.01, lum)) ** 0.42)
     colonna = Image.new('RGB', (1, H))
     for y in range(H):
         t = y / float(H - 1)
