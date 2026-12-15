@@ -648,7 +648,7 @@ def analizza(path, ffmpeg="ffmpeg", sr=11025):
 
 
 # ================================================================== aggancio a KaraDom
-_VER = 40
+_VER = 41
 # v40 [09-12-2026] utente: "sulla regia metti appena meno riverbero" -> mandate voce ai riverberi -1,5 dB (lungo -7,5, corto -9,5)
 # v39 [07-12-2026] utente: "MA LO DEVE FARE DA SOLO" -> ritorni degli effetti trovati a -inf/-55/-54 (scena o altro
 # programma): effetti mai sentiti. A ogni brano, se un ritorno di riverbero/delay e' spento o sotto RTN_MINIMO dB,
@@ -743,6 +743,8 @@ def _diretto():
 def _ip_mixer():
     if _STATO['ip'] and time.time() - _STATO['t'] < 120:
         return _STATO['ip']
+    if not _STATO['ip'] and _STATO['t'] and time.time() - _STATO['t'] < 300:
+        return None
     prove = [str(_config(k, '') or '').strip() for k in ('console_xr18_ip', 'xr18_ip', 'xr18_ip_found')]
     if _STATO['ip']:
         prove.insert(0, _STATO['ip'])
@@ -1179,6 +1181,8 @@ def _prima_del_play(path, sistema, attesa=1.5):
         _log('%s | automatismo audio SPENTO (bottone AUTO)' % nome)
         return
     stato = {'tardi': False, 'fatto': False}
+    if not (_STATO['ip'] and time.time() - _STATO['t'] < 600):
+        attesa = 0
 
     def lavora():
         try:

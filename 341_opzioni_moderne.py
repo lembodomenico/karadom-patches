@@ -2,7 +2,7 @@
 
 import sys
 
-_VER = 2
+_VER = 3
 A_CALDO = True
 
 FONDO = '#14171d'
@@ -53,6 +53,16 @@ def _versione_vera():
         except Exception:
             continue
     return False
+
+
+def _nome():
+    try:
+        import moduli.i18n as I
+        if str(getattr(I, '_current_language', 'it') or 'it') != 'it':
+            return 'Settings'
+    except Exception:
+        pass
+    return 'Impostazioni'
 
 
 def _spenta():
@@ -375,7 +385,7 @@ class _Lato(object):
         self.fi = car.fatto(13, family=car.ico) if car.ico else None
         self.riga = int(self.f.metrics('linespace') * 2.15)
         nomi = [_pulisci(nb.tab(i, 'text')) for i in nb.tabs()]
-        larg = max([self.fb.measure(n) for n in nomi] + [self.ft.measure('Opzioni')]) + self.riga + _S(56)
+        larg = max([self.fb.measure(n) for n in nomi] + [self.ft.measure(_nome())]) + self.riga + _S(56)
         self.W = max(larg, _S(215))
         T = _tema()
         self.K = dict(lato=LATO, bordo=BORDO, testo=TESTO, voce='#c9d0da', tenue=TENUE, scelta=SCELTA, sopra=SOPRA, accento=ACCENTO, chiaro=CHIARO, su=TESTO) if T is None else dict(lato=T.win_bg, bordo=T.win_fg, testo=T.win_fg, voce=T.win_fg, tenue=T.win_fg, scelta=T.select_bg, sopra=T.select_bg, accento=T.select_fg, chiaro=T.select_fg, su=T.select_fg)
@@ -419,7 +429,7 @@ class _Lato(object):
         cv.configure(bg=K['lato'])
         cv.delete('all')
         m = _S(18)
-        cv.create_text(m + _S(4), _S(34), text='Opzioni', font=self.ft, fill=K['testo'], anchor='w')
+        cv.create_text(m + _S(4), _S(34), text=_nome(), font=self.ft, fill=K['testo'], anchor='w')
         self.y0 = _S(74)
         try:
             scelto = nb.index(nb.select())

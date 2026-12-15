@@ -2,7 +2,7 @@
 
 import sys
 
-_VER = 5
+_VER = 6
 A_CALDO = True
 
 FONDO = '#1b1f27'
@@ -17,12 +17,12 @@ LINEA = '#303745'
 TASTO = '#9aa4b2'
 
 _ICONE = (
-    (('opzioni', 'options', 'impostazioni'), '\uE713', None),
+    (('opzioni', 'options', 'impostazioni', 'settings'), '\uE713', None),
     (('diretta', 'live'), '\uE93E', None),
     (('registratore audio',), '\uE720', None),
     (('registratore schermo',), '\uE714', None),
-    (('registra',), '\uE7C8', None),
-    (('convertitore', 'converti testo'), '\uE8AB', None),
+    (('registra', 'recorder'), '\uE7C8', None),
+    (('convertitor', 'converti testo', 'converter'), '\uE8AB', None),
     (('midi', 'expander', 'soundfont', 'mixer'), '\uE8D6', None),
     (('cdg',), '\uE958', None),
     (('syncro', 'timestamp', 'editor'), '\uE70F', None),
@@ -221,11 +221,12 @@ _APERTO = [None]
 
 
 class _Pannello(object):
-    def __init__(self, menu, x, y):
+    def __init__(self, menu, x, y, padre=None, sinistra=None):
         import tkinter as tk
         import tkinter.font as tkfont
-        if _APERTO[0] is not None:
-            _APERTO[0].chiudi()
+        if _APERTO[0] is not None and _APERTO[0] is not padre:
+            _APERTO[0].tutti()
+        self.padre, self.figlio, self._conto = padre, None, None
         self.menu = menu
         self.root = root = _finestra(menu)
         self.voci = voci = _leggi(menu)
@@ -334,6 +335,8 @@ class _Pannello(object):
                 yy += riga
             x0 += col_w + m
         self.m = m
+        if sinistra is not None and int(x) + W + 4 > sw:
+            x = sinistra - W - 2
         X = min(max(0, int(x)), max(0, sw - W - 4))
         Y = int(y) + 2
         if Y + H > sh - 40:
@@ -343,11 +346,11 @@ class _Pannello(object):
         top.lift()
         self._arrotonda()
         cv.bind('<Motion>', self._muovi)
-        cv.bind('<Leave>', lambda e: self._segna(-1))
+        cv.bind('<Leave>', lambda e: self._esci())
         cv.bind('<ButtonRelease-1>', self._clic)
         for tasto, f in (('<Escape>', lambda e: self.chiudi()), ('<Down>', lambda e: self._passo(1)),
-                         ('<Up>', lambda e: self._passo(-1)), ('<Right>', lambda e: self._lato(1)),
-                         ('<Left>', lambda e: self._lato(-1)), ('<Return>', lambda e: self._esegui(self.scelta)),
+                         ('<Up>', lambda e: self._passo(-1)), ('<Right>', lambda e: self._destra()),
+                         ('<Left>', lambda e: self._indietro()), ('<Return>', lambda e: self._esegui(self.scelta)),
                          ('<space>', lambda e: self._esegui(self.scelta))):
             top.bind(tasto, f)
         top.bind('<FocusOut>', lambda e: top.after(60, self._fuoco))
@@ -355,6 +358,8 @@ class _Pannello(object):
             top.focus_force()
         except Exception:
             pass
+        if padre is not None:
+            padre.figlio = self
         _APERTO[0] = self
         self._premuto = self._tasto_giu()
         top.after(80, self._guardia)
@@ -384,9 +389,8 @@ class _Pannello(object):
             giu = self._tasto_giu()
             if giu and not self._premuto:
                 px, py = self.top.winfo_pointerxy()
-                x0, y0 = self.top.winfo_rootx(), self.top.winfo_rooty()
-                if not (x0 <= px < x0 + self.top.winfo_width() and y0 <= py < y0 + self.top.winfo_height()):
-                    self.chiudi()
+                if not any(p._dentro(px, py) for p in self._catena()):
+                    self.tutti()
                     return
             self._premuto = giu
             self.top.after(80, self._guardia)
@@ -398,9 +402,82 @@ class _Pannello(object):
             return
         try:
             if self.top.focus_displayof() is None:
-                self.chiudi()
+                self.tutti()
         except Exception:
+            self.tutti()
+
+    def _catena(self):
+        p = self
+        while p.padre is not None:
+            p = p.padre
+        r = []
+        while p is not None:
+            r.append(p)
+            p = p.figlio
+        return r
+
+    def _dentro(self, px, py):
+        x0, y0 = self.top.winfo_rootx(), self.top.winfo_rooty()
+        return x0 <= px < x0 + self.top.winfo_width() and y0 <= py < y0 + self.top.winfo_height()
+
+    def tutti(self):
+        for p in reversed(self._catena()):
+            p.chiudi()
+
+    def _esci(self):
+        self._ferma_conto()
+        if self.figlio is None:
+            self._segna(-1)
+
+    def _ferma_conto(self):
+        if self._conto is not None:
+            try:
+                self.top.after_cancel(self._conto)
+            except Exception:
+                pass
+            self._conto = None
+
+    def _a_tempo(self, n):
+        # fermandosi sopra una voce col sottomenu si apre da solo; passando a un'altra si richiude
+        self._conto = None
+        if not self.vivo or n != self.scelta:
+            return
+        if self.figlio is not None:
+            if self.figlio.da == n:
+                return
+            self.figlio.chiudi()
+        if n >= 0 and self.zone[n][4]['tipo'] == 'cascade':
+            self._apri(n)
+
+    def _apri(self, n):
+        if self.figlio is not None:
+            if self.figlio.da == n:
+                return self.figlio
+            self.figlio.chiudi()
+        z = self.zone[n]
+        try:
+            sub = self.menu.nametowidget(self.menu.entrycget(z[4]['i'], 'menu'))
+            x0, y0 = self.top.winfo_rootx(), self.top.winfo_rooty()
+            f = _Pannello(sub, x0 + z[2] + self.m + 2, y0 + z[1] - self.m - 2, self, x0)
+            f.da = n
+            self._segna(n)
+            return f
+        except Exception as ex:
+            print('[338] %s' % ex)
+
+    def _destra(self):
+        if self.scelta >= 0 and self.zone[self.scelta][4]['tipo'] == 'cascade':
+            f = self._apri(self.scelta)
+            if f is not None:
+                f._passo(1)
+        else:
+            self._lato(1)
+
+    def _indietro(self):
+        if self.padre is not None:
             self.chiudi()
+        else:
+            self._lato(-1)
 
     def _trova(self, x, y):
         for n, z in enumerate(self.zone):
@@ -436,8 +513,10 @@ class _Pannello(object):
 
     def _muovi(self, e):
         n = self._trova(e.x, e.y)
-        if n != self.scelta:
+        if n != self.scelta and not (n < 0 and self.figlio is not None):
             self._segna(n)
+            self._ferma_conto()
+            self._conto = self.top.after(180, lambda: self._a_tempo(n))
 
     def _passo(self, d):
         if not self.zone:
@@ -474,15 +553,9 @@ class _Pannello(object):
             return
         menu, i, root = self.menu, v['i'], self.root
         if v['tipo'] == 'cascade':
-            try:
-                sub = menu.nametowidget(menu.entrycget(i, 'menu'))
-                px, py = self.top.winfo_rootx() + z[2], self.top.winfo_rooty() + z[1]
-                self.chiudi()
-                root.after(10, lambda: _Pannello(sub, px, py))
-            except Exception as ex:
-                print('[338] %s' % ex)
+            self._apri(n)
             return
-        self.chiudi()
+        self.tutti()
 
         def fai():
             try:
@@ -495,8 +568,17 @@ class _Pannello(object):
         if not self.vivo:
             return
         self.vivo = False
+        if self.figlio is not None:
+            self.figlio.chiudi()
+        if self.padre is not None:
+            self.padre.figlio = None
         if _APERTO[0] is self:
-            _APERTO[0] = None
+            _APERTO[0] = self.padre
+            if self.padre is not None and self.padre.vivo:
+                try:
+                    self.padre.top.focus_force()
+                except Exception:
+                    pass
         try:
             self.top.destroy()
         except Exception:
@@ -521,7 +603,7 @@ def apply():
         except Exception as e:
             print('[338] %s' % e)
             if _APERTO[0] is not None:
-                _APERTO[0].chiudi()
+                _APERTO[0].tutti()
         return M._o338_popup(self, x, y, entry)
 
     tk_popup._p338 = True
