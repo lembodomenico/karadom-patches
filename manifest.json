@@ -280,7 +280,8 @@
     "367_impostazioni.py",
     "368_youtube_senza_buchi.py",
     "369_testo_scandito.py",
-    "370_giunte_pulite.py"
+    "370_giunte_pulite.py",
+    "371_testo_senza_attese.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -563,6 +564,7 @@
     "367_impostazioni.py": "605fd09e23465cac",
     "368_youtube_senza_buchi.py": "a3debbff044b17c8",
     "369_testo_scandito.py": "8aeeb51a5e6de996",
-    "370_giunte_pulite.py": "e95b42b98a8d9035"
+    "370_giunte_pulite.py": "e95b42b98a8d9035",
+    "371_testo_senza_attese.py": "358944fe71490fc7"
   }
 }
