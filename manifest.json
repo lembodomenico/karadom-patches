@@ -281,7 +281,8 @@
     "368_youtube_senza_buchi.py",
     "369_testo_scandito.py",
     "370_giunte_pulite.py",
-    "371_testo_senza_attese.py"
+    "371_testo_senza_attese.py",
+    "372_spia_attese.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -565,6 +566,7 @@
     "368_youtube_senza_buchi.py": "a3debbff044b17c8",
     "369_testo_scandito.py": "8aeeb51a5e6de996",
     "370_giunte_pulite.py": "e95b42b98a8d9035",
-    "371_testo_senza_attese.py": "358944fe71490fc7"
+    "371_testo_senza_attese.py": "358944fe71490fc7",
+    "372_spia_attese.py": "648ed3a6b18326bf"
   }
 }
