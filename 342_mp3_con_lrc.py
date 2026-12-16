@@ -1,6 +1,15 @@
 # 342 - MP3 + LRC nella stessa cartella
 
-_VER = 3
+_VER = 8
+_INSIEME = 3
+_ORA = set()
+_BLOCCO = __import__('threading').Lock()
+_FATTI = set()
+_STATO = {}
+_VEDERE = []
+_VISTA = [None]
+_LIB = [None]
+_GRIGIO = ('#3d4148', '#9aa0a8')
 A_CALDO = True
 _AUDIO = ('.mp3', '.wav', '.ogg', '.flac', '.m4a', '.wma', '.aac', '.opus', '.mp2')
 
@@ -225,7 +234,7 @@ _IN_MISURA = set()
 _APP = [None]
 _VISTI = set()
 _CODA = []
-_OPERAIO = [None]
+_OPERAIO = []
 _UNO_ALLA_VOLTA = __import__('threading').Lock()
 
 
@@ -479,6 +488,61 @@ def extract_archivio(self, file_path):
         return False
 
 
+def _gia_chiesto(percorso):
+    import json
+    import os
+    import time
+    cf = _archivio_file(percorso)
+    try:
+        with open(cf, encoding='utf-8') as f:
+            esito = json.load(f).get('esito')
+        return esito in ('sillabe', 'righe') or time.time() - os.path.getmtime(cf) < 86400
+    except Exception:
+        return False
+
+
+def _mostra_vivo(percorso):
+    import os
+    app = _APP[0]
+    if app is None:
+        return
+    mio = os.path.abspath(percorso).lower()
+
+    def fai():
+        try:
+            e = app.engine
+            cf = getattr(app, 'current_file', None)
+            if not cf or os.path.abspath(str(cf)).lower() != mio:
+                return
+            if getattr(e, 'is_video', False) or getattr(e, 'syllables_data', None):
+                return
+            if not extract_archivio(e, percorso):
+                return
+            if e.full_text:
+                e._split_long_lines()
+            app.monitor.load_text(e.full_text, e.syllables_data, e, percorso)
+            pub = getattr(app, 'monitor_pubblico', None)
+            if pub:
+                pub.monitor_frame.load_text(e.full_text, e.syllables_data, e, os.path.basename(percorso))
+            print('[342] testo arrivato: lo mostro sul brano che suona')
+        except Exception as x:
+            print('[342] testo a brano avviato: %s' % x)
+    app.master.after(0, fai)
+
+
+def _subito(percorso):
+    import os
+    k = os.path.abspath(percorso).lower()
+    if k in _ORA or k in _FATTI:
+        return
+    for i in range(len(_CODA) - 1, -1, -1):
+        if os.path.abspath(_CODA[i]).lower() == k:
+            del _CODA[i]
+    _VISTI.add(percorso.lower())
+    _CODA.insert(0, percorso)
+    _chiama_operai()
+
+
 def _archivio_chiedi(percorso):
     import os
     import struct
@@ -487,7 +551,7 @@ def _archivio_chiedi(percorso):
     try:
         if app is None or not app._testo_acceso():
             return
-        if os.path.exists(_archivio_file(percorso)):
+        if _gia_chiesto(percorso):
             return
         chiave = _chiave_testo(percorso)
         wav = os.path.join(tempfile.gettempdir(), 'kd_lrc342_vuoto.wav')
@@ -498,7 +562,7 @@ def _archivio_chiedi(percorso):
         artista, titolo = app._testo_artista_titolo(nome)
         print('[342] %s: senza testo e senza LRC, chiedo all-archivio' % nome[:60])
         app._testo_chiedi_ora(chiave, percorso, wav, artista, titolo, nome, True)
-        if ((app.__dict__.get('_testo_pronto') or {}).get(chiave) or {}).get('esito') != 'aspetta_voce':
+        if ((app.__dict__.get('_testo_pronto') or {}).get(chiave) or {}).get('esito') in ('sillabe', 'righe', 'niente'):
             return
         if app.__dict__.get('_voce_file_al_lavoro'):
             return
@@ -510,19 +574,20 @@ def _archivio_chiedi(percorso):
         modo = dv.modo_scelto()
         if (dv.tutti_i_modelli().get(modo) or {}).get('tipo') == 'roformer':
             modo = dv.PREDEFINITO
-        sess, win, CH, SR = dv.apri(modo)
-        mix = dv._leggi_audio(percorso)
-        tot = mix.shape[1]
-        base = np.zeros((tot, 2), dtype='<i2')
-        for a in range(0, tot, CH):
-            pez = mix[:, a:a + CH]
-            vero = pez.shape[1]
-            if vero < CH:
-                pez = np.pad(pez, ((0, 0), (0, CH - vero)))
-            bb = dv.base_del_pezzo(sess, win, pez, mix, a)[:, :vero]
-            n = min(vero, bb.shape[1])
-            base[a:a + n] = (np.clip(bb[:, :n], -1, 1) * 32767).astype('<i2').T
-        wb = os.path.join(tempfile.gettempdir(), 'kd_lrc342_base.wav')
+        with _UNO_ALLA_VOLTA:
+            sess, win, CH, SR = dv.apri(modo)
+            mix = dv._leggi_audio(percorso)
+            tot = mix.shape[1]
+            base = np.zeros((tot, 2), dtype='<i2')
+            for a in range(0, tot, CH):
+                pez = mix[:, a:a + CH]
+                vero = pez.shape[1]
+                if vero < CH:
+                    pez = np.pad(pez, ((0, 0), (0, CH - vero)))
+                bb = dv.base_del_pezzo(sess, win, pez, mix, a)[:, :vero]
+                n = min(vero, bb.shape[1])
+                base[a:a + n] = (np.clip(bb[:, :n], -1, 1) * 32767).astype('<i2').T
+        wb = os.path.join(tempfile.gettempdir(), 'kd_lrc342_base_%d.wav' % __import__('threading').get_ident())
         dati = base.tobytes()
         with open(wb, 'wb') as f:
             f.write(b'RIFF' + struct.pack('<I', 36 + len(dati)) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 2, SR, SR * 4, 4, 16) + b'data' + struct.pack('<I', len(dati)))
@@ -541,6 +606,8 @@ def _prepara(percorso):
     try:
         from moduli.engine import KaraokeTextEngine as K
         if os.path.splitext(percorso)[1].lower() not in _AUDIO or not os.path.isfile(percorso):
+            return
+        if os.path.isfile(os.path.splitext(percorso)[0] + '.cdg'):
             return
         lrc = _lrc_accanto(percorso)
         e = K.__new__(K)
@@ -568,23 +635,127 @@ def _prepara(percorso):
         print('[342] preparazione: %s' % e)
 
 
+def _chiama_operai():
+    import threading
+    with _BLOCCO:
+        while len(_OPERAIO) < _INSIEME:
+            t = threading.Thread(target=_operaio, daemon=True, name='lrc342_scaletta%d' % (len(_OPERAIO) + 1))
+            _OPERAIO.append(t)
+            t.start()
+
+
 def _operaio():
+    import os
+    import threading
     import time
     vuoto = 0
     while vuoto < 60:
-        if _CODA:
-            vuoto = 0
-            _prepara(_CODA.pop(0))
-        else:
+        p = None
+        with _BLOCCO:
+            if _CODA:
+                p = _CODA.pop(0)
+                k = os.path.abspath(p).lower()
+                if k in _ORA:
+                    continue
+                _ORA.add(k)
+        if p is None:
             vuoto += 1
             time.sleep(1)
-    _OPERAIO[0] = None
+            continue
+        vuoto = 0
+        try:
+            _prepara(p)
+        finally:
+            _ORA.discard(k)
+            _FATTI.add(k)
+        _mostra_vivo(p)
+    with _BLOCCO:
+        me = threading.current_thread()
+        if me in _OPERAIO:
+            _OPERAIO.remove(me)
+
+
+def _ha_testo(percorso):
+    import os
+    from moduli.engine import KaraokeTextEngine as K
+    if os.path.isfile(os.path.splitext(percorso)[0] + '.cdg') or _lrc_accanto(percorso):
+        return True
+    e = K.__new__(K)
+    K.__init__(e)
+    orig = K.__dict__.get('_o342_extract') or K.extract
+    try:
+        orig(e, percorso)
+    except Exception:
+        return True
+    if getattr(e, 'is_video', False):
+        return True
+    return bool(getattr(e, 'syllables_data', None))
+
+
+def _guarda():
+    import os
+    import time
+    fermo = 0
+    while fermo < 20:
+        if not _VEDERE:
+            fermo += 1
+            time.sleep(0.5)
+            continue
+        fermo = 0
+        p = _VEDERE.pop(0)
+        try:
+            if os.path.isfile(p):
+                _STATO[p.lower()] = _ha_testo(p)
+                lib = _LIB[0]
+                if not _STATO[p.lower()] and lib is not None:
+                    lib.parent.after(0, lambda: _colora(lib))
+        except Exception as e:
+            print('[342] %s: %s' % (os.path.basename(p)[:50], e))
+    _VISTA[0] = None
+
+
+def _colora(lib):
+    try:
+        cv = lib._sc_cv
+        for r in list(getattr(lib, 'righe', None) or []):
+            p, iid = r.get('path'), r.get('iid')
+            if not iid or not isinstance(p, str) or _STATO.get(p.lower()) is not False:
+                continue
+            for it in cv.find_withtag('txt_ext_%s' % iid):
+                cv.itemconfig(it, fill=_GRIGIO[1])
+            for it in cv.find_withtag('g335t'):
+                if 'g335_%s' % iid in cv.gettags(it):
+                    cv.itemconfig(it, fill=_GRIGIO[0])
+    except Exception:
+        pass
 
 
 def _scaletta_vista(lib):
+    _LIB[0] = lib
+    _scaletta_nuovi(lib)
+    _caricato()
+    _colora(lib)
+
+
+def _caricato():
+    import os
+    try:
+        app = _APP[0]
+        cf = getattr(app, 'current_file', None)
+        e = getattr(app, 'engine', None)
+        if (isinstance(cf, str) and e is not None and os.path.splitext(cf)[1].lower() in _AUDIO
+                and not getattr(e, 'is_video', False) and not getattr(e, 'syllables_data', None)):
+            _subito(cf)
+    except Exception as x:
+        print('[342] %s' % x)
+
+
+def _scaletta_nuovi(lib):
+    import os
     import threading
     try:
         _APP[0] = getattr(lib, 'system', None) or _APP[0]
+        prima = not _VISTI
         for r in list(getattr(lib, 'righe', None) or []):
             p = r.get('path') if isinstance(r, dict) else None
             if not isinstance(p, str) or not p or p.lower() in _VISTI:
@@ -592,11 +763,19 @@ def _scaletta_vista(lib):
             _VISTI.add(p.lower())
             if p.lower().startswith(('http://', 'https://')):
                 continue
-            _CODA.append(p)
-        if _CODA and _OPERAIO[0] is None:
-            t = threading.Thread(target=_operaio, daemon=True, name='lrc342_scaletta')
-            _OPERAIO[0] = t
+            if os.path.splitext(p)[1].lower() not in _AUDIO:
+                continue
+            _VEDERE.append(p)
+            if prima:
+                _CODA.append(p)
+            else:
+                _CODA.insert(0, p)
+        if _VEDERE and _VISTA[0] is None:
+            t = threading.Thread(target=_guarda, daemon=True, name='vista342')
+            _VISTA[0] = t
             t.start()
+        if _CODA:
+            _chiama_operai()
     except Exception as e:
         print('[342] scaletta: %s' % e)
 
@@ -613,8 +792,14 @@ def _prova_lrc(self, file_path):
             if extract_lrc(self, fp) and self.full_text:
                 self._split_long_lines()
             return
-        if extract_archivio(self, fp) and self.full_text:
-            self._split_long_lines()
+        if extract_archivio(self, fp):
+            if self.full_text:
+                self._split_long_lines()
+            return
+        app = _APP[0] or _app_di(self)
+        if app is not None and getattr(app, 'engine', None) is self:
+            _APP[0] = app
+            _subito(fp)
     except Exception as e:
         print('[342] %s' % e)
 
@@ -666,11 +851,30 @@ def apply():
         if getattr(Lb._sc_redraw_all, '_p342', False) or not getattr(Lb, '_g342', False):
             Lb._sc_redraw_all = _sc_redraw_all
             Lb._g342 = True
+        if '_o342_salva' not in Lb.__dict__:
+            Lb._o342_salva = Lb.salva_righe
+
+            def salva_righe(self, *a, **k):
+                r = Lb._o342_salva(self, *a, **k)
+                _scaletta_vista(self)
+                return r
+
+            salva_righe._p342 = True
+            Lb.salva_righe = salva_righe
         for vecchio in list(vars(Lb).values()):
             g = getattr(vecchio, '__globals__', None)
             if getattr(vecchio, '_p342', False) and g is not None and g is not mio:
                 g.update(dict((k, v) for k, v in mio.items() if not k.startswith('__')))
     except Exception as e:
         print('[342] scaletta non agganciata: %s' % e)
+    try:
+        import gc
+        from moduli.libreria import LibreriaSlider as Lb
+        for o in gc.get_objects():
+            if type(o) is Lb and getattr(o, 'righe', None):
+                o.parent.after(1500, lambda o=o: _scaletta_vista(o))
+                break
+    except Exception as e:
+        print('[342] %s' % e)
     print('[342] MP3 + LRC nella stessa cartella (v%d)' % _VER)
     return True
