@@ -282,7 +282,8 @@
     "369_testo_scandito.py",
     "370_giunte_pulite.py",
     "371_testo_senza_attese.py",
-    "372_spia_attese.py"
+    "372_spia_attese.py",
+    "375_monitor_in_finestra.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -567,6 +568,7 @@
     "369_testo_scandito.py": "8aeeb51a5e6de996",
     "370_giunte_pulite.py": "e95b42b98a8d9035",
     "371_testo_senza_attese.py": "358944fe71490fc7",
-    "372_spia_attese.py": "648ed3a6b18326bf"
+    "372_spia_attese.py": "648ed3a6b18326bf",
+    "375_monitor_in_finestra.py": "19ba3e29acc126aa"
   }
 }
