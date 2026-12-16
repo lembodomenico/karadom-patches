@@ -1,7 +1,7 @@
 # 381 - whatsapp
 
 A_CALDO = True
-_VER = 2
+_VER = 6
 
 import json
 import ctypes
@@ -198,22 +198,136 @@ def _via_il_vecchio(cartella):
                 try:
                     c = ' '.join(p.cmdline())
                     if '--user-data-dir=' + cartella.lower() in c.lower() and '--type=' not in c:
-                        p.kill()
-                        p.wait(4)
+                        try:
+                            p.wait(4)                  # magari sta gia' chiudendo da solo
+                        except psutil.TimeoutExpired:
+                            p.kill()
+                            p.wait(4)
                 except Exception:
                     continue
     except Exception as e:
         print('[381] %s' % e)
 
 
+# quello che si legge dalla pagina, solo quando l'utente preme un tasto o clicca il nome della chat
+_JS_NOME = """const nomeEl=()=>{const h=document.querySelector('#main header');if(!h)return null;let m=null,v=-1;
+for(const s of h.querySelectorAll('span[dir],span[title],h1,h2')){const r=s.getBoundingClientRect();if(!s.textContent.trim()||r.width<4||r.height<4||s.closest('button'))continue;
+const p=parseFloat(getComputedStyle(s).fontSize)*1000-r.top;if(p>v){v=p;m=s}}return m};const nome=()=>{const e=nomeEl();return e?e.textContent.trim():''};"""
+_JS_CLICK = "(()=>{" + _JS_NOME + """let giu=null;const sul=e=>{const n=nomeEl();if(!n||e.button)return false;const r=n.getBoundingClientRect();
+return e.clientX>=r.left-2&&e.clientX<=r.right+2&&e.clientY>=r.top-3&&e.clientY<=r.bottom+3};
+for(const t of ['pointerdown','mousedown','pointerup','mouseup','click'])window.addEventListener(t,e=>{if(!e.isTrusted||!sul(e))return;
+e.stopImmediatePropagation();e.preventDefault();if(t==='click')karadom381(nome())},true)})()"""
+_JS_SCELTO = "(()=>{" + _JS_NOME + """const s=getSelection();let a='';if(s.rangeCount&&!s.isCollapsed){let n=s.getRangeAt(0).startContainer;n=n.nodeType===1?n:n.parentElement;
+const r=n&&(n.closest('[data-pre-plain-text]')||(n.closest('.message-in')||n).querySelector('[data-pre-plain-text]'));
+if(r&&!r.closest('.message-out')){const m=/\\]\\s*([^]*?):\\s*$/.exec(r.getAttribute('data-pre-plain-text')||'');if(m)a=m[1].trim()}}
+return JSON.stringify({testo:s.toString(),autore:a,chat:nome()})})()"""
+
+
+class _Tubo(object):
+    """Parla con la pagina da un tubo privato fra KaraDom e il suo Edge: nessuna porta aperta sul PC."""
+
+    def __init__(self, notizie):
+        self.notizie, self.n, self.attese, self.vivo, self.sess = notizie, 0, {}, False, None
+        self.leggo_lui, self.scrivo = os.pipe()
+        self.leggo, self.scrive_lui = os.pipe()
+
+    def accendi(self, args):
+        import msvcrt
+        import subprocess
+        m = [msvcrt.get_osfhandle(q) for q in (self.leggo_lui, self.scrive_lui)]
+        try:
+            for q in m:
+                os.set_handle_inheritable(q, True)
+            si = subprocess.STARTUPINFO()
+            si.lpAttributeList = {'handle_list': m}
+            p = subprocess.Popen(args + ['--remote-debugging-pipe', '--remote-debugging-io-pipes=%d,%d' % tuple(m)], startupinfo=si, close_fds=True)
+        finally:
+            os.close(self.leggo_lui)
+            os.close(self.scrive_lui)
+        self.vivo = True
+        threading.Thread(target=self._ascolta, name='whatsapp381_tubo', daemon=True).start()
+        return p
+
+    def _ascolta(self):
+        b = b''
+        try:
+            while True:
+                d = os.read(self.leggo, 65536)
+                if not d:
+                    break
+                b += d
+                while b'\0' in b:
+                    m, b = b.split(b'\0', 1)
+                    m = json.loads(m.decode('utf-8', 'replace'))
+                    if m.get('id') in self.attese:
+                        self.attese.pop(m['id']).put(m)
+                    elif m.get('method') == 'Runtime.bindingCalled' and m['params'].get('name') == 'karadom381':
+                        self.notizie.put(('nome', m['params'].get('payload')))
+        except Exception as e:
+            print('[381] tubo: %s' % e)
+        self.vivo = False
+        for q in list(self.attese.values()):
+            q.put({})
+        for f in (self.leggo, self.scrivo):
+            try:
+                os.close(f)
+            except OSError:
+                pass
+
+    def chiedi(self, metodo, tempo=2.0, **par):
+        if not self.vivo:
+            return None
+        self.n += 1
+        m = dict(id=self.n, method=metodo, params=par)
+        if self.sess:
+            m['sessionId'] = self.sess
+        q = self.attese[self.n] = queue.Queue()
+        try:
+            os.write(self.scrivo, json.dumps(m).encode() + b'\0')
+            v = q.get(timeout=tempo)
+        except (OSError, queue.Empty):
+            self.attese.pop(m['id'], None)
+            return None
+        if 'error' in v:
+            print('[381] %s: %s' % (metodo, str(v['error'])[:120]))
+        return v.get('result')
+
+    def aggancia(self):
+        for _ in range(20):
+            p = [q for q in (self.chiedi('Target.getTargets') or {}).get('targetInfos', ()) if q.get('type') == 'page']
+            if p or not self.vivo:
+                break
+            time.sleep(0.15)
+        if not p:
+            return False
+        s = (self.chiedi('Target.attachToTarget', targetId=p[0]['targetId'], flatten=True) or {}).get('sessionId')
+        if not s:
+            return False
+        self.sess = s
+        self.chiedi('Page.enable')
+        self.chiedi('Runtime.enable')
+        self.chiedi('Runtime.addBinding', name='karadom381', executionContextName='karadom')
+        return self.chiedi('Page.addScriptToEvaluateOnNewDocument', source=_JS_CLICK, worldName='karadom', runImmediately=True) is not None
+
+    def scelto(self):
+        """Testo selezionato, chi l'ha scritto e nome della chat aperta."""
+        v = self.chiedi('Runtime.evaluate', expression=_JS_SCELTO, returnByValue=True) if self.sess else None
+        try:
+            return json.loads(v['result']['value'])
+        except Exception:
+            return None
+
+
 class _Edge(object):
     """Tutto quello che tocca la finestra di Edge gira qui, fuori dal filo di KaraDom: se Edge si blocca, KaraDom no."""
+
+    barra_sotto = True
 
     def __init__(self):
         self.h = self.pid = self.lavoro = None
         self.vuole, self.sveglia, self.esce = None, threading.Event(), False
         self.coda, self.notizie = queue.Queue(), queue.Queue()
-        self.messo = self.bordi = None
+        self.messo = self.bordi = self.tubo = None
         threading.Thread(target=self._gira, name='whatsapp381', daemon=True).start()
 
     def dove(self, v):
@@ -230,7 +344,7 @@ class _Edge(object):
 
     def _gira(self):
         while not self.esce:
-            self.sveglia.wait(0.07 if self.vuole and self.viva() else 2.0)
+            self.sveglia.wait(0.05 if self.vuole and self.viva() else 2.0)
             self.sveglia.clear()
             try:
                 while not self.coda.empty():
@@ -268,10 +382,10 @@ class _Edge(object):
         _via_il_vecchio(cart)
         x, y, w, a, casa = self.vuole
         k = (U.GetDpiForWindow(casa) or 96) / 96.0
-        p = subprocess.Popen([exe, '--app=' + INDIRIZZO, '--user-data-dir=' + cart, '--no-first-run', '--no-default-browser-check', '--disable-sync',
+        self.tubo = _Tubo(self.notizie)
+        p = self.tubo.accendi([exe, '--app=' + INDIRIZZO, '--user-data-dir=' + cart, '--no-first-run', '--no-default-browser-check', '--disable-sync',
                               '--disable-extensions', '--disable-background-mode', '--mute-audio', '--hide-crash-restore-bubble',
-                              '--disable-features=msImplicitSignin,msEdgeSidebarV2,msHubApps,Translate', '--window-position=%d,%d' % (x / k, y / k), '--window-size=%d,%d' % (w / k, a / k)],
-                             close_fds=True)
+                              '--disable-features=CalculateNativeWinOcclusion,msImplicitSignin,msEdgeSidebarV2,msHubApps,Translate', '--window-position=%d,%d' % (x / k, y / k), '--window-size=%d,%d' % (w / k, a / k)])
         pid = p.pid
         self._lega(p)
         self.processo = p
@@ -288,6 +402,7 @@ class _Edge(object):
         U.SetWindowLongPtrW(h, -20, (U.GetWindowLongPtrW(h, -20) | 0x80) & ~0x40000)   # fuori dalla barra delle applicazioni
         self.h, self.pid, self.messo, self.bordi = h, pid, None, None
         self.notizie.put(('pronta', None))
+        self.tubo.aggancia()
         print('[381] whatsapp aperto in %.1f s' % (time.time() - t0))
         return True
 
@@ -309,6 +424,7 @@ class _Edge(object):
             return
         x, y, w, a, casa = v
         f = 0x10 | 0x4000                              # senza rubare il fuoco, senza aspettare
+        self._davanti(h, casa, f)                      # prima di misurare: coperto da KaraDom, Edge spegne la pagina
         if self.messo != v[:4] or self.bordi is None:
             if self.bordi is None:
                 U.SetWindowPos(h, None, x, y, w, a, f | 4)
@@ -318,20 +434,24 @@ class _Edge(object):
                     return
                 self.bordi = (p[0] - q[0], p[1] - q[1], q[2] - p[2], q[3] - p[3])
             s, t, d, g = self.bordi
-            U.SetWindowPos(h, None, x - s, y - t, w + s + d, a + t + g, f | 4)
-            U.SetWindowRgn(h, G.CreateRectRgn(s, t, s + w, t + a), True)
+            U.SetWindowPos(h, None, x - s, y, w + s + d, a + g, f | 4)      # la barra di Edge sta sotto alla testata, non sopra
             self.messo = v[:4]
-        # appena sopra KaraDom, mai sopra le sue finestrelle
+        if not U.IsWindowVisible(h):
+            U.ShowWindowAsync(h, 4)
+
+    @staticmethod
+    def _davanti(h, casa, f):
+        """Appena sopra KaraDom, mai sopra le sue finestrelle."""
         sotto, n = U.GetWindow(h, 2), 0
         while sotto and sotto != casa and not U.IsWindowVisible(sotto) and n < 400:
             sotto, n = U.GetWindow(sotto, 2), n + 1
-        if sotto != casa:
+        if sotto != casa or U.GetWindowLongPtrW(h, -20) & 8:
             prima = U.GetWindow(casa, 3)
             while prima and (prima == h or not U.IsWindowVisible(prima)):
                 prima = U.GetWindow(prima, 3)
-            U.SetWindowPos(h, prima or 0, 0, 0, 0, 0, f | 3)
-        if not U.IsWindowVisible(h):
-            U.ShowWindowAsync(h, 4)
+            if not prima or U.GetWindowLongPtrW(prima, -20) & 8:      # dietro a una sempre-davanti lo diventerebbe anche lui
+                prima = -2
+            U.SetWindowPos(h, prima, 0, 0, 0, 0, f | 3)
 
     def _copia_da_dietro(self):
         """Ctrl+C dato solo a Edge, senza portarlo davanti: il fuoco resta a KaraDom."""
@@ -353,6 +473,10 @@ class _Edge(object):
         """Il testo scelto col mouse dall'utente, come un copia e incolla."""
         def ora():
             s = None
+            d = self.tubo.scelto() if self.viva() and self.tubo is not None else None
+            if d is not None:
+                self.notizie.put((per, d))
+                return
             if self.viva():
                 prima, n = _testo_appunti(), U.GetClipboardSequenceNumber()
 
@@ -378,7 +502,7 @@ class _Edge(object):
                     U.SetForegroundWindow(casa)
                 if s is not None and prima is not None:
                     _rimetti_appunti(prima)
-            self.notizie.put((per, s))
+            self.notizie.put((per, dict(testo=s or '', autore='', chat='')))
         self.fai(ora)
 
     def chiudi(self):
@@ -434,6 +558,10 @@ def _salva_misure(m):
         print('[381] misure: %s' % e)
 
 
+def _ha_lettere(s):
+    return any(c.isalpha() for c in s)
+
+
 class _Pannello(object):
     """Sta dove stanno le Richieste remote: sopra la scaletta, sotto la barra dei tasti."""
 
@@ -485,7 +613,7 @@ class _Pannello(object):
         self.avviso.config(text=s, fg=self.giallo if forte else self.grigio)
 
     def invito(self):
-        self.di(_t('Scegli col mouse il testo del messaggio, poi premi «Cerca in KaraDom»', 'Select the message text with the mouse, then press “Search in KaraDom”'))
+        self.di(_t('Clicca il nome in cima alla chat = cantante.  Scegli il testo e premi «Cerca in KaraDom»', 'Click the name at the top of the chat = singer.  Select the text and press “Search in KaraDom”'))
 
     # ---- dove sta
     def _tutto(self):
@@ -683,22 +811,35 @@ class _Pannello(object):
             self.root.after(4000, self._riprova)
         elif cosa == 'chiusa':
             self.nascondi()
-        elif not (v or '').strip():
-            self.di(_t('Prima scegli col mouse il testo del messaggio', 'First select the message text with the mouse'), True)
+        elif cosa == 'nome':
+            self._cantante(v)
         else:
-            chi, testo = _leggi(v)
+            chi, testo = _leggi(v['testo'])
             if cosa == 'cantante':
-                self._campo('entry_cantante', _nome(testo))
-                self.di(_t('Cantante: ', 'Singer: ') + _nome(testo))
+                self._cantante(testo if testo.strip() else v['autore'] or v['chat'])
+            elif not testo.strip():
+                self.di(_t('Prima scegli col mouse il testo del messaggio', 'First select the message text with the mouse'), True)
             else:
                 s = _da_cercare(testo)
-                if chi and self._vuoto('entry_cantante'):
-                    self._campo('entry_cantante', _nome(chi))
+                chi = _nome(chi or v['autore'] or v['chat'])
+                if _ha_lettere(chi) and self._vuoto('entry_cantante'):
+                    self._campo('entry_cantante', chi)
                 self._campo('entry_filtro', s)
                 self.lib._debounce_suggerimenti()
                 self.di(_t('Cerco: %s  —  scegli il brano qui sotto e premi Aggiungi', 'Searching: %s  —  choose the song below and press Add') % s)
                 self.lib.entry_filtro.focus_set()
                 print('[381] cerca dal messaggio (%d lettere)' % len(s))
+
+    def _cantante(self, chi):
+        chi = _nome(chi or '')
+        if not chi:
+            self.di(_t('Prima apri la chat di chi vuole cantare', 'First open the chat of the singer'), True)
+        elif not _ha_lettere(chi):
+            self.di(_t('Questo contatto ha solo il numero: scrivi tu il nome in Cant', 'This contact only has a number: type the singer name'), True)
+        else:
+            self._campo('entry_cantante', chi)
+            self.di(_t('Cantante: ', 'Singer: ') + chi)
+            print('[381] cantante preso (%d lettere)' % len(chi))
 
     def _riprova(self):
         self.fermo = False
@@ -773,7 +914,10 @@ def _cambia_pannello():
         v.root.after_cancel(v.giro)
         v.giro = None
     v.fr.destroy()
-    p = lib._wa381 = _Pannello(lib, v.edge)
+    tieni = hasattr(v.edge, 'barra_sotto')                    # quello di prima non sa leggere i nomi: si riapre
+    if not tieni:
+        v.edge.chiudi()
+    p = lib._wa381 = _Pannello(lib, v.edge if tieni else None)
     if su:
         p.mostra()
 
