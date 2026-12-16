@@ -1,11 +1,12 @@
 # 342 - MP3 + LRC nella stessa cartella
 
-_VER = 8
+_VER = 10
 _INSIEME = 3
 _ORA = set()
 _BLOCCO = __import__('threading').Lock()
 _FATTI = set()
 _STATO = {}
+_ARRIVI = {}
 _VEDERE = []
 _VISTA = [None]
 _LIB = [None]
@@ -669,6 +670,12 @@ def _operaio():
             _ORA.discard(k)
             _FATTI.add(k)
         _mostra_vivo(p)
+        try:
+            lib = _LIB[0]
+            if lib is not None:
+                lib.parent.after(0, lambda lib=lib: _colora(lib))
+        except Exception:
+            pass
     with _BLOCCO:
         me = threading.current_thread()
         if me in _OPERAIO:
@@ -714,18 +721,59 @@ def _guarda():
     _VISTA[0] = None
 
 
+def _arrivato(percorso):
+    import json
+    import os
+    cf = _archivio_file(percorso)
+    try:
+        k = (cf, os.path.getmtime(cf))
+    except Exception:
+        return False
+    if k not in _ARRIVI:
+        try:
+            with open(cf, encoding='utf-8') as f:
+                _ARRIVI[k] = json.load(f).get('esito') in ('sillabe', 'righe')
+        except Exception:
+            return False
+    return _ARRIVI[k]
+
+
+def _foto_grigia(cv, im):
+    g = getattr(cv.create_text, '__globals__', {})
+    fai, tieni = g.get('_foto_tipo'), g.get('_tieni_foto')
+    if fai is None or tieni is None:
+        return
+    nome = cv.itemcget(im, 'image')
+    f = fai(cv, 'SENZA', int(cv.tk.call('image', 'width', nome)), int(cv.tk.call('image', 'height', nome)))
+    tieni(cv, f)
+    cv.itemconfig(im, image=f)
+
+
 def _colora(lib):
     try:
         cv = lib._sc_cv
+        cv.delete('nota342')
         for r in list(getattr(lib, 'righe', None) or []):
             p, iid = r.get('path'), r.get('iid')
             if not iid or not isinstance(p, str) or _STATO.get(p.lower()) is not False:
                 continue
             for it in cv.find_withtag('txt_ext_%s' % iid):
                 cv.itemconfig(it, fill=_GRIGIO[1])
+            foto = cv.find_withtag('g353t_%s' % iid)
             for it in cv.find_withtag('g335t'):
                 if 'g335_%s' % iid in cv.gettags(it):
-                    cv.itemconfig(it, fill=_GRIGIO[0])
+                    cv.itemconfig(it, fill='' if foto else _GRIGIO[0])
+            if foto:
+                _foto_grigia(cv, foto[0])
+            if _arrivato(p):
+                b = None
+                for it in cv.find_withtag('g335t'):
+                    if 'g335_%s' % iid in cv.gettags(it):
+                        b = cv.bbox(it)
+                b = b or cv.bbox('txt_ext_%s' % iid)
+                if b:
+                    cv.create_text(b[2] + lib._S(4), (b[1] + b[3]) // 2, text='\u266a', anchor='w', fill='#2ee66b',
+                                   font=lib._F('Segoe UI Symbol', 14, 'bold'), tags=(iid, 'nota342'))
     except Exception:
         pass
 
