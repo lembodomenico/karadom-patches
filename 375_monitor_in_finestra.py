@@ -1,7 +1,7 @@
 # 375 - monitor in finestra
 
 A_CALDO = True
-_VER = 5
+_VER = 6
 _CHIAVE = 'monitor_main_modo_375'
 _POSTO = 'monitor_main_finestra_375'
 _PAUSA = 2.0
@@ -251,6 +251,82 @@ def _video_come_prima(mon):
         pass
 
 
+_FINTO = [False]
+_TASTO = [None]
+_VELOCI = ('key_space', 'key_play_start', 'key_sampler')
+_PRENOTA = ('_sc_space_preview', '_pl_space_preview')
+
+
+def _suona(s):
+    return bool(getattr(s, 'is_playing', False) or getattr(s, 'is_paused', False))
+
+
+def _tasti(prove=0):
+    """Col brano in corso e la scaletta aperta accanto al monitor i tasti rapidi fanno come a scaletta chiusa."""
+    import gc
+    import tkinter as tk
+    root = getattr(tk, '_default_root', None)
+    if root is None:
+        return
+    trovati = {}
+    for o in gc.get_objects():
+        try:
+            if type(o) is tk.CallWrapper:
+                f = getattr(o.func, '_o375', o.func)
+                n = getattr(f, '__name__', '')
+                if n in _VELOCI or n in _PRENOTA:
+                    trovati.setdefault(n, []).append((o, f))
+        except Exception:
+            pass
+    if 'key_space' not in trovati:
+        if prove < 20:
+            root.after(1500, lambda: _tasti(prove + 1))
+        return
+    pausa = trovati['key_space'][0][1]
+
+    def libreria():
+        s = getattr(root, '_karadom_system', None)
+        if not _suona(s) or not any(_attivo(m) for m in _principali()):
+            return None
+        l = getattr(s, 'libreria', None)
+        return l if getattr(l, 'slider_visible', False) else None
+
+    def come_chiusa(f, l, a):
+        _FINTO[0], l.slider_visible = True, False
+        try:
+            return f(*a)
+        finally:
+            _FINTO[0], l.slider_visible = False, True
+
+    def veste(f, n):
+        def fa(*a):
+            l = libreria()
+            if l is None:
+                return f(*a)
+            if n in _PRENOTA:
+                come_chiusa(pausa, l, a)
+                return 'break'
+            return come_chiusa(f, l, a)
+        fa._o375 = f
+        return fa
+    for n, v in trovati.items():
+        for o, f in v:
+            o.func = veste(f, n)
+    print('[375] tasti rapidi: %s' % ', '.join(sorted(trovati)))
+
+
+def _tasto_inizio(e=None):
+    import tkinter as tk
+    f = next((x for x in map(_finestra, _principali()) if x is not None), None)
+    _TASTO[0] = str(f.cc) if f is not None else None
+    if f is not None:
+        tk._default_root.after_idle(_tasto_fine)
+
+
+def _tasto_fine(e=None):
+    _TASTO[0] = None
+
+
 class _Niente:
     def __getattr__(self, n):
         return lambda *a, **k: None
@@ -305,7 +381,7 @@ class _Spazio:
             self.root.update_idletasks()
             ora = self._sotto()
             serve = 0
-            if lib.slider_visible and not getattr(mon, '_expanded', False):
+            if (lib.slider_visible or _FINTO[0]) and not getattr(mon, '_expanded', False):
                 fondo = mon.winfo_y() + mon.winfo_height() + ora
                 cima = mon.winfo_y() + mon.info_bar.winfo_height() + _quota(self.root, 0.176, 120)
                 su = lib.slider_frame.winfo_y() - 15
@@ -409,11 +485,13 @@ class _Finestra:
         # staccato, il riquadro farebbe da finestra per chi ci sta dentro: i clic arriverebbero due volte e i
         # tasti rapidi di KaraDom non arriverebbero piu'
         self.tag = []
+        self.root.bind_class('Prima375', '<KeyPress>', _tasto_inizio)
+        self.root.bind_class('Dopo375', '<KeyPress>', _tasto_fine)
 
         def giu(x):
             t = x.bindtags()
             self.tag.append((x, t))
-            x.bindtags(t)
+            x.bindtags(('Prima375',) + tuple(t) + ('Dopo375',))
             for c in x.winfo_children():
                 if c.winfo_class() not in ('Toplevel', 'Menu'):
                     giu(c)
@@ -600,11 +678,21 @@ class _Finestra:
             self.piena = False
             self._fuoco(self.root)
 
+    def _fuoco_in_casa(self):
+        # un clic sul testo lo farebbe passare per un campo dove si scrive: i tasti rapidi si spegnerebbero
+        try:
+            f = self.root.focus_get()
+            if f is not None and f is not self.cc and str(f).startswith(str(self.cc) + '.'):
+                self.cc.focus_set()
+        except KeyError:
+            pass
+
     def _giro(self):
         import time
         if not self.viva:
             return
         try:
+            self._fuoco_in_casa()
             self._sfondo()
             s = getattr(self.root, '_karadom_system', None)
             suona = bool(getattr(s, 'is_playing', False) or getattr(s, 'is_paused', False))
@@ -638,6 +726,11 @@ class _Finestra:
         if getattr(self, 'logo_id', None):
             self.root.after_cancel(self.logo_id)
         self._logo(True)
+        for x, t in self.tag:
+            try:
+                x.bindtags(t)
+            except Exception:
+                pass
         self.w('forget', self.cc)
         self.fondo.destroy()
         self.cc.pack(**self.info)
@@ -678,6 +771,7 @@ def _sistema():
             f.via()
         if modo != 'dentro':
             mon._f375 = (_Finestra if modo == 'finestra' else _Spazio)(mon)
+            _tasti()
 
 
 def _avvio(prove=0):
@@ -785,7 +879,16 @@ def apply():
 
     def toggle_slider(self, *a, **k):
         # con la scaletta accanto al monitor il Play non chiude la scaletta: la chiude solo chi la preme
+        if _FINTO[0]:
+            return None
         if getattr(self, 'slider_visible', False) and (getattr(self, '_p375', 0) or getattr(S, '_ora375', False)) and aperta():
+            # i tasti rapidi tornano a KaraDom come quando la scaletta si chiude; chi sta scrivendo mentre va l'automatico continua
+            try:
+                w = self.parent.focus_get()
+                if not (getattr(self, '_pl_autonext', False) and w is not None and w.winfo_class() in ('Entry', 'TEntry', 'Text')):
+                    self.parent.focus_set()
+            except Exception:
+                pass
             return None
         return o_tog(self, *a, **k)
 
@@ -814,6 +917,15 @@ def apply():
                 print('[375] play: %s' % e)
             return o(self, *a, **k)
         setattr(S, nome, parte)
+
+    # mentre arriva un tasto, il monitor staccato conta come dentro KaraDom
+    import tkinter as tk
+    o_top = originale(tk.Misc, 'winfo_toplevel')
+
+    def winfo_toplevel(self):
+        w = o_top(self)
+        return tk._default_root if _TASTO[0] is not None and str(w) == _TASTO[0] else w
+    tk.Misc.winfo_toplevel = winfo_toplevel
 
     C.toggle_expanded, C.__init__ = toggle_expanded, __init__
     OW.create_tab_monitor = create_tab_monitor
@@ -859,6 +971,9 @@ def apply():
                 m._f375 = None
                 f.via()
         _avvio()
+        import tkinter as tk
+        if getattr(getattr(tk, '_default_root', None), '_karadom_system', None) is not None:
+            _tasti()
     except Exception as e:
         print('[375] avvio: %s' % e)
     print('[375] Monitor principale: %s (v%d)' % (_modo(), _VER))
