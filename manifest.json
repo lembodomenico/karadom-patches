@@ -288,7 +288,8 @@
     "377_volume_senza_salti.py",
     "379_testo_nei_bordi.py",
     "380_finestre_leggere.py",
-    "381_whatsapp.py"
+    "381_whatsapp.py",
+    "384_expander_non_satura.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -579,6 +580,7 @@
     "377_volume_senza_salti.py": "a96758e0dd55b163",
     "379_testo_nei_bordi.py": "707c39eca03f4778",
     "380_finestre_leggere.py": "5bfa9557de0a1902",
-    "381_whatsapp.py": "dd59d1b35874f5a2"
+    "381_whatsapp.py": "dd59d1b35874f5a2",
+    "384_expander_non_satura.py": "82aa944cab1f397e"
   }
 }
