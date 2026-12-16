@@ -1,7 +1,7 @@
 # 381 - whatsapp
 
 A_CALDO = True
-_VER = 9
+_VER = 10
 
 import json
 import ctypes
@@ -743,12 +743,12 @@ def _bottone(g):
             """Quella classica: fumetto verde, bordo e cornetta bianchi."""
             import base64
             import io
-            from PIL import Image, ImageEnhance
+            from PIL import Image
             s = Image.open(io.BytesIO(base64.b64decode(_CLASSICA))).convert('RGBa')
             n = int(round(d * (.92 if stato == 2 else 1)))
             s = s.resize((n, n), Image.LANCZOS).convert('RGBA')
             if stato == 1:
-                s = Image.merge('RGBA', ImageEnhance.Brightness(s.convert('RGB')).enhance(1.15).split() + (s.getchannel('A'),))
+                s = Image.merge('RGBA', s.convert('RGB').point(lambda v: min(255, int(v * 1.15))).split() + (s.getchannel('A'),))
             im = Image.new('RGB', (d, d), self.barra)
             im.paste(s, ((d - n) // 2, (d - n) // 2), s)
             return im
