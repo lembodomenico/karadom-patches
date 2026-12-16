@@ -1,7 +1,7 @@
 # 381 - whatsapp
 
 A_CALDO = True
-_VER = 11
+_VER = 12
 
 import json
 import ctypes
@@ -745,7 +745,7 @@ def _bottone(g):
             import io
             from PIL import Image
             s = Image.open(io.BytesIO(base64.b64decode(_CLASSICA))).convert('RGBa')
-            n = int(round(d * (.92 if stato == 2 else 1)))
+            n = int(round(d * (.8 if stato == 2 else .86)))
             s = s.resize((n, n), Image.LANCZOS).convert('RGBA')
             if stato == 1:
                 s = Image.merge('RGBA', s.convert('RGB').point(lambda v: min(255, int(v * 1.15))).split() + (s.getchannel('A'),))
