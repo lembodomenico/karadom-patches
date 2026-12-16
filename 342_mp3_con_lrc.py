@@ -1,6 +1,6 @@
 # 342 - MP3 + LRC nella stessa cartella
 
-_VER = 10
+_VER = 11
 _INSIEME = 3
 _ORA = set()
 _BLOCCO = __import__('threading').Lock()
@@ -497,7 +497,7 @@ def _gia_chiesto(percorso):
     try:
         with open(cf, encoding='utf-8') as f:
             esito = json.load(f).get('esito')
-        return esito in ('sillabe', 'righe') or time.time() - os.path.getmtime(cf) < 86400
+        return esito in ('sillabe', 'righe') or (os.path.getmtime(cf) > 1797435780 and time.time() - os.path.getmtime(cf) < 86400)
     except Exception:
         return False
 
@@ -544,6 +544,25 @@ def _subito(percorso):
     _chiama_operai()
 
 
+def _dentro(percorso):
+    try:
+        from mutagen.id3 import ID3
+        d = ID3(percorso)
+        v = []
+        for k in ('TPE1', 'TIT2'):
+            f = d.get(k)
+            s = ' '.join(str(x) for x in (getattr(f, 'text', None) or []))
+            v.append(' '.join(s.replace('\x00', ' ').split()).strip(' -_'))
+        a, t = v
+        if not a and ' - ' in t:
+            a, t = [x.strip() for x in t.split(' - ', 1)]
+        if len(a) >= 2 and len(t) >= 2 and not a.isdigit():
+            return a, t
+    except Exception:
+        pass
+    return '', ''
+
+
 def _archivio_chiedi(percorso):
     import os
     import struct
@@ -560,7 +579,11 @@ def _archivio_chiedi(percorso):
             with open(wav, 'wb') as f:
                 f.write(b'RIFF' + struct.pack('<I', 36) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 2, 44100, 176400, 4, 16) + b'data' + struct.pack('<I', 0))
         nome = os.path.splitext(os.path.basename(percorso))[0]
-        artista, titolo = app._testo_artista_titolo(nome)
+        artista, titolo = _dentro(percorso)
+        if artista and titolo:
+            print('[342] dentro il file: %s - %s' % (artista[:50], titolo[:60]))
+        else:
+            artista, titolo = app._testo_artista_titolo(nome)
         print('[342] %s: senza testo e senza LRC, chiedo all-archivio' % nome[:60])
         app._testo_chiedi_ora(chiave, percorso, wav, artista, titolo, nome, True)
         if ((app.__dict__.get('_testo_pronto') or {}).get(chiave) or {}).get('esito') in ('sillabe', 'righe', 'niente'):
