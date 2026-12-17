@@ -1,7 +1,7 @@
 # 346 - Registratore: nel consiglio verde il mixer collegato davvero
 
 
-_VER = 2
+_VER = 3
 A_CALDO = True
 
 
@@ -76,6 +76,198 @@ def _chi_si():
         return False
 
 
+_VISTI = [None]
+
+
+def _windows():
+    """Gli ingressi che Windows ha adesso."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    class Caps(ctypes.Structure):
+        _fields_ = [('m', w.WORD), ('p', w.WORD), ('v', w.UINT), ('n', w.WCHAR * 32), ('f', w.DWORD), ('c', w.WORD), ('r', w.WORD)]
+    u = ctypes.WinDLL('winmm')
+    u.waveInGetDevCapsW.argtypes = [ctypes.c_size_t, ctypes.c_void_p, w.UINT]
+    out = []
+    for i in range(u.waveInGetNumDevs()):
+        c = Caps()
+        if u.waveInGetDevCapsW(i, ctypes.byref(c), ctypes.sizeof(c)) == 0:
+            out.append(c.n.strip())
+    return tuple(sorted(out))
+
+
+def _letti(sd):
+    """Gli stessi ingressi come li ricorda KaraDom."""
+    out = []
+    for d in sd.query_devices():
+        if d['max_input_channels'] > 0 and 'MME' in sd.query_hostapis(d['hostapi'])['name'] and 'Sound Mapper' not in d['name']:
+            out.append(d['name'].strip()[:31].strip())
+    return tuple(sorted(out))
+
+
+def _cambiati(sd):
+    ora = _windows()
+    return ora != (_VISTI[0] if _VISTI[0] is not None else _letti(sd))
+
+
+def _occupato(sd):
+    import gc
+    for o in gc.get_objects():
+        try:
+            if isinstance(o, sd._StreamBase) and not o.closed:
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def _rileggi(r):
+    """Rifa' l'elenco degli ingressi. I dispositivi scelti restano quelli, anche se cambiano numero."""
+    import sounddevice as sd
+    from moduli.database import Database as D
+    from moduli import registratore as MR
+    from moduli import registratore_v2 as RV
+    if r.is_recording:
+        return False
+    if getattr(r, 'is_monitoring', False):
+        r._stop_monitor()
+    if _occupato(sd):
+        print('[346] ingressi in uso: elenco non riletto')
+        return False
+
+    def chi(i):
+        try:
+            d = sd.query_devices(int(str(i).split(':')[0]))
+            return (d['name'], d['hostapi']) if d['max_input_channels'] > 0 else None
+        except Exception:
+            return None
+
+    def dove(c):
+        return next((i for i, d in enumerate(sd.query_devices()) if c and (d['name'], d['hostapi']) == c and d['max_input_channels'] > 0), None)
+
+    def nome(c):
+        return c[0].strip().lower()[:31].strip() if c else None
+    salvato = str(D.get_config('rec_device', '') or '')
+    dev, mic = chi(salvato) if salvato else None, chi(D.get_config('rec_mic', '') or 'x')
+    if dev and salvato.split(':', 1)[-1].replace('\U0001f39b\ufe0f', '').strip().lower()[:20] != dev[0].strip().lower()[:20]:
+        dev = None
+    asio = bool(getattr(MR, 'ASIO_REC_AVAILABLE', False))
+    try:
+        c = RV.consiglio(sd, asio)
+        automatico = dev is None or (c.get('device') is not None and nome(chi(c['device'])) == nome(dev))
+        prima = c.get('testo')
+    except Exception:
+        automatico, prima = dev is None, None
+    sd._terminate()
+    sd._initialize()
+    _VISTI[0] = _windows()
+    i = dove(dev)
+    D.set_config('rec_device', '%d: %s' % (i, dev[0]) if i is not None else '')
+    j = dove(mic)
+    D.set_config('rec_mic', '' if j is None else str(j))
+    r.selected_device, r.selected_mic = i, j
+    r.preferred_device = D.get_config('rec_device', '') or ''
+    try:
+        if automatico and RV.consiglio(sd, asio).get('testo') != prima:
+            # nessuno aveva scelto a mano: si passa al consiglio nuovo
+            D.set_config('rec_device', '')
+            r.preferred_device = ''
+    except Exception as e:
+        print('[346] consiglio: %s' % e)
+    print('[346] ingressi riletti: %s' % ', '.join(_VISTI[0]))
+    return True
+
+
+def _aggancia(R):
+    if R is None:
+        return
+    for n in ('_scan_devices', '_scan_devices_headless'):
+        if '_o346' + n not in R.__dict__:
+            setattr(R, '_o346' + n, getattr(R, n))
+    o_scan, o_head = R.__dict__['_o346_scan_devices'], R.__dict__['_o346_scan_devices_headless']
+
+    def prova(r, sempre=False):
+        try:
+            import sounddevice as sd
+            if sempre or _cambiati(sd):
+                _rileggi(r)
+        except Exception as e:
+            print('[346] rilettura: %s' % e)
+
+    def guarda(r, fin):
+        try:
+            if r.window is not fin or not fin.winfo_exists():
+                return
+            import sounddevice as sd
+            if not r.is_recording and not getattr(r, 'is_monitoring', False) and _cambiati(sd):
+                if getattr(r, '_346_forse', None) == _windows():      # fermo da un giro: i driver hanno finito
+                    r._346_forse = None
+                    r._scan_devices()
+                else:
+                    r._346_forse = _windows()
+        except Exception as e:
+            print('[346] guarda: %s' % e)
+        try:
+            fin.after(1500, lambda: guarda(r, fin))
+        except Exception:
+            pass
+
+    def _scan_devices(self):
+        fin = getattr(self, 'window', None)
+        gia = getattr(self, '_346_fin', None) is fin
+        prova(self, gia)                  # a finestra aperta e' il tasto Aggiorna: si rilegge sempre
+        r = o_scan(self)
+        if fin is not None and not gia:
+            self._346_fin = fin
+            fin.after(1500, lambda: guarda(self, fin))
+        return r
+
+    def _scan_devices_headless(self):
+        prova(self)
+        try:
+            _consigliato()
+        except Exception as e:
+            print('[346] senza finestra: %s' % e)
+        self.preferred_device = _salvato()
+        return o_head(self)
+
+    def _consigliato():
+        """Se non c'e' un ingresso scelto, vale il consiglio (prima tornava sul primo della lista)."""
+        import sounddevice as sd
+        from moduli.database import Database as D
+        from moduli import registratore as MR
+        from moduli import registratore_v2 as RV
+        s = str(_salvato())
+        try:
+            d = sd.query_devices(int(s.split(':')[0]))
+            if d['max_input_channels'] > 0 and d['name'].strip().lower()[:20] == s.split(':', 1)[1].replace('\U0001f39b\ufe0f', '').strip().lower()[:20]:
+                return
+        except Exception:
+            pass
+        c = RV.consiglio(sd, bool(getattr(MR, 'ASIO_REC_AVAILABLE', False)))
+        if c.get('device') is not None:
+            D.set_config('rec_device', '%d: %s' % (c['device'], sd.query_devices(c['device'])['name']))
+            if c.get('multitraccia') is not None:
+                D.set_config('rec_multitrack', 'true' if c['multitraccia'] else 'false')
+
+    def _salvato():
+        from moduli.database import Database
+        return Database.get_config('rec_device', '') or ''
+    R._scan_devices, R._scan_devices_headless = _scan_devices, _scan_devices_headless
+
+    if '_o346_canali' not in R.__dict__:
+        R._o346_canali = R._asio_channels_from_config
+    o_can = R.__dict__['_o346_canali']
+
+    def _asio_channels_from_config(self):
+        """16 e 17 insieme (Main L/R del mixer) sono un file solo, stereo: mix."""
+        L = o_can(self)
+        if L and [16] in [c for _n, c in L] and [17] in [c for _n, c in L]:
+            L = [(n, c) for n, c in L if c not in ([16], [17])] + [('mix', [16, 17])]
+        return L
+    R._asio_channels_from_config = _asio_channels_from_config
+
+
 def apply():
     if not _chi_si():
         return False
@@ -128,6 +320,11 @@ def apply():
 
     RV._ingressi = _ingressi
     RV.consiglio = consiglio
+    try:
+        from moduli import registratore as MR
+        _aggancia(getattr(MR, 'Registratore', None))
+    except Exception as e:
+        print('[346] aggancio: %s' % e)
     RV._ver346 = _VER
     print('[346] Registratore: consiglio dal mixer collegato davvero (v%d)' % _VER)
     return True

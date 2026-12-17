@@ -355,10 +355,27 @@ def ripristina_voce(ip, log=print):
 
 
 # ------------------------------------------------------------------ 2) a ogni brano
+def vivacita(dens, br):
+    """0 = lento, 1 = veloce. Banco 44 brani noti: brillantezza + colpi 90% giusti, colpi 73-77%, BPM 56%.
+    Posti presi da 688 brani gia' analizzati: i brani si distribuiscono su tutta la scala."""
+    import numpy as np
+    q = [0.0, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 1.0]
+    p = []
+    if dens is not None:
+        p.append((0.4, float(np.interp(dens, [0.62, 1.824, 2.06, 2.508, 2.815, 3.52, 4.16, 4.716, 7.52], q))))
+    if br is not None:
+        p.append((0.6, float(np.interp(br, [0.046, 0.125, 0.143, 0.191, 0.243, 0.294, 0.332, 0.354, 0.446], q))))
+    if not p:
+        return 0.5
+    z = sum(a * b for a, b in p) / sum(a for a, _ in p)
+    return float(np.interp(z, [0.02, 0.135, 0.199, 0.354, 0.499, 0.644, 0.774, 0.83, 0.955], q))
+
+
 def scelte(a):
     """a: {'bpm', 'dens', 'br'} -> cosa fare (numeri leggibili)."""
     dens, bpm, br = a.get("dens"), a.get("bpm"), a.get("br")
-    carattere = "medio" if dens is None else ("ballata" if dens < 2.2 else ("veloce" if dens > 3.6 else "medio"))
+    viv = vivacita(dens, br)
+    carattere = "ballata" if viv < 0.33 else ("veloce" if viv > 0.67 else "medio")
     out = {"carattere": carattere,
            # [v16] utente 01-11: "non esagerare" -> differenze fra i brani dimezzate, code piu' corte
            "decay_s": {"ballata": 2.0, "medio": 1.6, "veloce": 1.3}[carattere],
@@ -396,10 +413,15 @@ def scelte(a):
         if a.get("pianobar"):
             out["decay_s"] = min(2.4, out["decay_s"] + 0.3)
             out["decay2_s"] = min(1.4, out["decay2_s"] + 0.15)
-    # v37: scarti netti approvati dall'utente (07-12)
-    out["decay_s"] = {"ballata": 2.4, "medio": 1.6, "veloce": 1.0}[carattere]
-    out["decay2_s"] = {"ballata": 1.2, "medio": 0.9, "veloce": 0.6}[carattere]
-    out["presenza_db"] = BASE["presenza_db"] + {"ballata": -1.5, "medio": 0.0, "veloce": 2.0}[carattere]
+    # v42: valori propri di ogni brano, dentro gli estremi approvati dall'utente (07-12)
+    pb = bool(a.get("pianobar"))
+    out["vivacita"] = round(viv, 2)
+    out["decay_s"] = round(2.4 * (1.0 / 2.4) ** viv, 2)
+    out["decay2_s"] = round(1.2 * (0.6 / 1.2) ** viv, 2)
+    out["presenza_db"] = round(BASE["presenza_db"] - 1.5 + 3.5 * viv, 1)
+    out["riverbero_db"] = round(BASE["riverbero_db"] + 2.5 - 4.0 * viv + (0.5 if pb else 0.0), 1)
+    out["corto_db"] = round(BASE["corto_db"] + 1.75 - 3.0 * viv + (0.5 if pb else 0.0), 1)
+    out["delay_db"] = round(BASE["delay_db"] + 2.75 - 4.0 * viv - (2.0 if pb else 0.0), 1)
     return out
 
 
@@ -415,6 +437,8 @@ def nostri_accesi():
 
 def brano(ip, a, log=print):
     sc = scelte(a)
+    _CHI['brano_sc'] = dict(sc)
+    sc = _con_voce(sc, a.get('voce'))
     m = Mixer(ip)
     try:
         if m.get('/-snap/index') is None:
@@ -450,14 +474,12 @@ def brano(ip, a, log=print):
             if "delay_ms" in sc:
                 m.set("/fx/%d/par/01" % k, float(n_delay_ms(sc["delay_ms"])))
         for c in mic:
-            b = "/ch/%02d" % c
-            for i, k in enumerate(riv):
-                m.set(b + "/mix/%02d/level" % (6 + k), float(n_fader(sc["riverbero_db"] if i == 0 else sc["corto_db"])))
-            for k in dly:
-                m.set(b + "/mix/%02d/level" % (6 + k), float(n_fader(sc["delay_db"])))
+            _mandate(m, c, sc, riv, dly)
         _presenza(m, mic, sc["presenza_db"] - BASE["presenza_db"], log)
-        log("brano %s: riverbero lungo FX%s %.1f s %+.0f dB, corto FX%s %.1f s %+.0f dB, delay FX%s %s ms %+.0f dB, "
-            "presenza %+.1f dB" % (sc["carattere"], riv[:1], sc["decay_s"], sc["riverbero_db"], riv[1:2], sc["decay2_s"],
+        if a.get("cantante"):
+            log("canta %s%s" % (a["cantante"], "" if a.get("voce") else " (voce nuova: la imparo mentre canta)"))
+        log("brano %s (%.2f): riverbero lungo FX%s %.2f s %+.1f dB, corto FX%s %.2f s %+.1f dB, delay FX%s %s ms %+.1f dB, "
+            "presenza %+.1f dB" % (sc["carattere"], sc["vivacita"], riv[:1], sc["decay_s"], sc["riverbero_db"], riv[1:2], sc["decay2_s"],
                                    sc["corto_db"], dly, sc.get("delay_ms", "-"), sc["delay_db"], sc["presenza_db"]))
         return sc
     finally:
@@ -648,7 +670,8 @@ def analizza(path, ffmpeg="ffmpeg", sr=11025):
 
 
 # ================================================================== aggancio a KaraDom
-_VER = 41
+_VER = 43
+# v42 [16-12-2026] utente: "gli effetti qualsiasi brano canto rimangono li'" -> 69% dei brani cadeva in "medio" = stessi valori
 # v40 [09-12-2026] utente: "sulla regia metti appena meno riverbero" -> mandate voce ai riverberi -1,5 dB (lungo -7,5, corto -9,5)
 # v39 [07-12-2026] utente: "MA LO DEVE FARE DA SOLO" -> ritorni degli effetti trovati a -inf/-55/-54 (scena o altro
 # programma): effetti mai sentiti. A ogni brano, se un ritorno di riverbero/delay e' spento o sotto RTN_MINIMO dB,
@@ -1151,7 +1174,7 @@ def _pb_bottone():
             self._pb242b = bt['pb']
             try:
                 self._add_tooltip(bt['pb'], "PIANO BAR: brano abbassato di tono, effetti piu' caldi")
-                self._add_tooltip(bt['auto'], 'AUTO: regia di effetti ed EQ sul mixer, i volumi restano tuoi (verde = accesa, grigio = spenta)')
+                self._add_tooltip(bt['auto'], 'AUTO: effetti ed EQ per brano e cantante, volume mai oltre -13 LUFS (verde = accesa, grigio = spenta)')
             except Exception:
                 pass
             _log('bottoni PB/AUTO messi (AUTO %s)' % ('acceso' if auto_acceso() else 'spento'))
@@ -1192,7 +1215,7 @@ def _prima_del_play(path, sistema, attesa=1.5):
             ip = _STATO['ip'] if _STATO['ip'] and time.time() - _STATO['t'] < 600 else _ip_mixer()
             if not ip or stato['tardi']:
                 return
-            a = dict(a, pianobar=pb_acceso())
+            a = _aggiungi_voce(ip, dict(a, pianobar=pb_acceso()))
             sc = brano(ip, a, log=lambda t: _log('%s | %s' % (nome, t)))
             _per_gli_effetti(path, a, sc)
             stato['fatto'] = True
@@ -1242,6 +1265,9 @@ def _prepara_scaletta():
                         if os.path.isfile(p):
                             _analisi(p)
                             time.sleep(1)
+                    if _tetto() is not None and os.path.isfile(p) and _max_salvato(p) is None:
+                        _max_momentaneo(p)
+                        time.sleep(1)
         except Exception as e:
             _log('scaletta: %s' % e)
         time.sleep(15)
@@ -1269,7 +1295,7 @@ def _al_brano(path, sistema=None):
             if not auto_acceso():
                 _log('%s | AUTO spento mentre analizzavo: non tocco niente' % os.path.basename(str(path)))
                 return
-            a = dict(a, pianobar=pb_acceso())
+            a = _aggiungi_voce(ip, dict(a, pianobar=pb_acceso()))
             sc = brano(ip, a, log=lambda t: _log('%s | %s' % (os.path.basename(path), t)))
             _per_gli_effetti(path, a, sc)
         except Exception as e:
@@ -1928,6 +1954,605 @@ def _agc_giro():
             time.sleep(1)
 
 
+# ================================================================== v43: tetto del volume e voce di chi canta
+# [16-12-2026] utente: "il volume non deve andare mai oltre -13 LUFS-M", "sia base che mic"; "gli effetti non possono
+# essere sempre uguali anche con cantanti diversi", "con buon senso", "ho le cuffie non distruggermi le orecchie".
+# I volumi si abbassano soltanto: niente viene alzato oltre la posizione dell'utente.
+TETTO_MARGINE = 0.3
+MIC_PICCO = 9.0            # il meter del mixer segna i picchi: 9,3 dB sopra i LUFS-M (260 voci vere, 8,9-10)
+MIC_GIU = 15.0
+_TETTI = {}                # canale audio -> stato
+_TB = {}
+
+
+def _tetto():
+    """LUFS momentanei da non superare (config regia_tetto, 0 = spento)."""
+    try:
+        v = float(_config('regia_tetto', '-13'))
+    except Exception:
+        v = -13.0
+    return v if v < -1 else None
+
+
+def _ricorda_momentaneo(path, m):
+    k = _chiave(path)
+    if k:
+        with _LOCK:
+            c = _db()
+            c.execute('CREATE TABLE IF NOT EXISTS tetto (chiave TEXT PRIMARY KEY, m REAL)')
+            c.execute('INSERT OR REPLACE INTO tetto VALUES (?,?)', (k, float(m)))
+            c.commit()
+            c.close()
+
+
+def _max_salvato(path):
+    k = _chiave(path)
+    if not k:
+        return None
+    with _LOCK:
+        c = _db()
+        c.execute('CREATE TABLE IF NOT EXISTS tetto (chiave TEXT PRIMARY KEY, m REAL)')
+        r = c.execute('SELECT m FROM tetto WHERE chiave=?', (k,)).fetchone()
+        c.close()
+    return r[0] if r else None
+
+
+def _max_momentaneo(path, urgente=False):
+    """Il momento piu' forte del file, in LUFS-M (0,4 s a brano, ricordato in regia.db)."""
+    m = _max_salvato(path)
+    if m is not None:
+        return m
+    import re
+    import subprocess
+    try:
+        from moduli.normalizzazione import _get_ffmpeg_path
+        ff = _get_ffmpeg_path()
+    except Exception:
+        ff = 'ffmpeg'
+    fl = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    if not urgente:
+        fl |= getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0)
+    o = subprocess.run([ff, '-hide_banner', '-nostats', '-vn', '-i', str(path), '-af',
+                        'ebur128=framelog=quiet:metadata=1,ametadata=print:key=lavfi.r128.M:file=-', '-f', 'null', '-'],
+                       capture_output=True, text=True, errors='replace', timeout=120, creationflags=fl).stdout
+    v = [float(x) for x in re.findall(r'\.M=(-?[\d.]+)', o or '')]
+    if not v:
+        return None
+    _ricorda_momentaneo(path, max(v))
+    return max(v)
+
+
+def _bass_mio(lib):
+    """La libreria audio con le NOSTRE firme: non si toccano quelle del programma."""
+    import ctypes
+    if lib._handle in _TB:
+        return _TB[lib._handle]
+    b = ctypes.WinDLL(lib._name, handle=lib._handle)
+    D, P, F = ctypes.c_uint32, ctypes.c_void_p, ctypes.c_float
+    for n, rt, ar in (('BASS_ChannelSetFX', D, [D, D, ctypes.c_int]), ('BASS_FXSetParameters', ctypes.c_bool, [D, P]),
+                      ('BASS_ChannelGetData', D, [D, P, D]), ('BASS_ChannelIsActive', D, [D]),
+                      ('BASS_ChannelGetAttribute', ctypes.c_bool, [D, D, ctypes.POINTER(F)])):
+        f = getattr(b, n)
+        f.restype, f.argtypes = rt, ar
+    _TB[lib._handle] = b
+    return b
+
+
+def _tetto_scrivi(s):
+    import ctypes
+
+    class V(ctypes.Structure):
+        _fields_ = [('canale', ctypes.c_int), ('volume', ctypes.c_float)]
+    return s['b'].BASS_FXSetParameters(s['fx'], ctypes.byref(V(-1, 10 ** (s['ora'] / 20.0))))
+
+
+def _tetto_attr(s, quale):
+    import ctypes
+    v = ctypes.c_float(0.0)
+    return v.value if s['b'].BASS_ChannelGetAttribute(s['st'], quale, ctypes.byref(v)) else None
+
+
+def _tetto_meta(s, vol=1.0):
+    """Quanto abbassare adesso (dB, mai sopra 0). Un volume sopra 1 amplifica: se ne tiene conto."""
+    t = _tetto()
+    if t is None or not s['auto']:
+        return 0.0
+    if s['m'] is None:
+        g = -6.0 if s['attesa'] else 0.0
+    else:
+        g = min(0.0, t - TETTO_MARGINE - s['m'] - 20.0 * math.log10(max(1.0, vol)))
+    return max(-24.0, g)
+
+
+def _tetto_metti(lib, st, path):
+    """Appena aperto il brano e prima che suoni: l'abbassamento fisso che tiene il suo punto piu' forte sotto il tetto."""
+    if not st or not path:
+        return
+    path = str(path)
+    b = _bass_mio(lib)
+    fx = b.BASS_ChannelSetFX(st, 0x10003, -2000)
+    if not fx:
+        _log('tetto: volume non agganciato')
+        return
+    file_vero = '://' not in path and os.path.isfile(path)
+    leggibile = file_vero and os.path.splitext(path)[1].lower() in _EST
+    m = _max_salvato(path) if file_vero else None
+    s = {'b': b, 'st': st, 'fx': fx, 'path': path, 'm': m, 'attesa': m is None and leggibile, 'ora': 0.0, 'fermo': 0.0,
+         'guarda': not leggibile, 'nome': os.path.basename(path)[:80], 'auto': auto_acceso(), 't_auto': time.time()}
+    s['ora'] = _tetto_meta(s, _tetto_attr(s, 2) or 1.0)
+    if not _tetto_scrivi(s):
+        _log('%s | tetto: volume non scritto' % s['nome'])
+    _TETTI[st] = s
+    if m is not None and s['auto'] and _tetto() is not None:
+        _log('%s | tetto: punto piu\' forte %.1f LUFS-M -> base %+.1f dB' % (s['nome'], m, s['ora']))
+    if s['attesa']:
+        def misura():
+            try:
+                s['m'] = _max_momentaneo(path, True)
+                if s['m'] is None:
+                    s['guarda'] = True
+                else:
+                    _log('%s | tetto: punto piu\' forte %.1f LUFS-M -> base %+.1f dB (misurato ora)'
+                         % (s['nome'], s['m'], _tetto_meta(s)))
+            except Exception as e:
+                s['guarda'] = True
+                _log('%s | tetto: %s' % (s['nome'], e))
+            s['attesa'] = False
+        threading.Thread(target=misura, daemon=True, name='regia242tetto1').start()
+
+
+def _tetto_ascolta(s, adesso):
+    """Brani che non si possono misurare prima (MIDI, rete): si guarda il suono che sta per uscire."""
+    import ctypes
+    import numpy as np
+    from scipy.signal import lfilter
+    if adesso < s['fermo'] or s['b'].BASS_ChannelIsActive(s['st']) != 1:
+        return
+    sr = max(8000, int(_tetto_attr(s, 1) or 44100))
+    n = int(0.4 * sr) * 2
+    buf = (ctypes.c_float * n)()
+    r = s['b'].BASS_ChannelGetData(s['st'], buf, 0x40000000 | (n * 4))
+    if r == 0xFFFFFFFF or r < n * 2:
+        return
+    x = np.frombuffer(buf, dtype=np.float32, count=r // 4 // 2 * 2).astype(np.float64).reshape(-1, 2)
+    if 'k' not in s or s['k'][0] != sr:
+        s['k'] = (sr, _filtri_k(sr))
+    (b1, a1), (b2, a2) = s['k'][1]
+    y = lfilter(b2, a2, lfilter(b1, a1, x, axis=0), axis=0)
+    m = -0.691 + 10 * math.log10(float((y ** 2).mean(axis=0).sum()) + 1e-12) - s['ora']       # senza il nostro abbassamento
+    if s['m'] is None or m > s['m'] + 0.1:
+        prima = _tetto_meta(s)
+        s['m'] = m + 1.0                         # un po' di anticipo: il forte di solito deve ancora arrivare
+        if _tetto_meta(s) < prima - 0.05:
+            s['fermo'] = adesso + 0.6            # il suono gia' pronto ha ancora il volume di prima
+            s['detto'] = False
+    elif not s.get('detto', True):
+        s['detto'] = True
+        _log('%s | tetto: sentito %.1f LUFS-M -> base %+.1f dB' % (s['nome'], s['m'], _tetto_meta(s)))
+
+
+def _tetto_giro():
+    while True:
+        time.sleep(0.1 if _TETTI else 0.5)
+        for st, s in list(_TETTI.items()):
+            try:
+                vol = _tetto_attr(s, 2)
+                if vol is None:                              # brano chiuso
+                    _TETTI.pop(st, None)
+                    if s['guarda'] and s['m'] is not None and s['m'] > -40 and '://' not in s['path']:
+                        _ricorda_momentaneo(s['path'], s['m'])
+                    continue
+                adesso = time.time()
+                if adesso - s['t_auto'] > 1.0:
+                    s['auto'], s['t_auto'] = auto_acceso(), adesso
+                if s['guarda'] and s['auto']:
+                    _tetto_ascolta(s, adesso)
+                v = _tetto_meta(s, vol)
+                if abs(v - s['ora']) > 0.01:                 # in giu' svelto, in su piano
+                    s['ora'] = max(v, s['ora'] - 3.0) if v < s['ora'] else min(v, s['ora'] + 0.2)
+                    _tetto_scrivi(s)
+            except Exception as e:
+                _TETTI.pop(st, None)
+                _log('tetto: %s' % e)
+
+
+def _tetto_aggancia():
+    import moduli.bass_engine as be
+    E = be.BassEngine
+    if not getattr(E, '_o242_carica', None):
+        c0 = E._o242_carica = E.load
+
+        def load(self, file_path, *a, **k):
+            r = c0(self, file_path, *a, **k)
+            try:
+                if r and getattr(self, '_stream', 0):
+                    _tetto_metti(be._lib.bass, self._stream, file_path)
+            except Exception as e:
+                _log('tetto base: %s' % e)
+            return r
+        E.load = load
+    try:
+        import moduli.karadom_engine as ke
+        R = ke._Riproduzione
+    except Exception:
+        R = None
+    if R is not None and not getattr(R, '_o242_apri', None):
+        a0 = R._o242_apri = R._apri_audio
+
+        def _apri_audio(self, *a, **k):
+            r = a0(self, *a, **k)
+            try:
+                if r and self.canale:
+                    _tetto_metti(ke._bass.b, self.canale, self.mrl)
+            except Exception as e:
+                _log('tetto video: %s' % e)
+            return r
+        R._apri_audio = _apri_audio
+    threading.Thread(target=_tetto_giro, daemon=True, name='regia242tetto').start()
+
+
+# ------------------------------------------------------------------ la voce di chi canta
+# Centro di 260 voci vere: quanto e' chiara, corposa, sibilante (dB fra zone dello spettro)
+VOCE_CENTRO = (-9.6, -6.6, -4.4)
+VOCE_PASSO = (5.0, 6.0, 5.0)
+_SEND = {}                 # (canale, FX) -> (quale effetto, dB scritti da noi, cantante)
+_CHI = {'brano': '', 'voci': {}}
+
+
+def _cantante(nome):
+    n = ' '.join(str(nome or '').upper().split())
+    return '' if n in ('', '---', 'CANTANTE') else n
+
+
+def _voce_db():
+    c = _db()
+    c.execute('CREATE TABLE IF NOT EXISTS voci (cantante TEXT PRIMARY KEY, chiara REAL, corposa REAL, sibilante REAL, '
+              'volte INTEGER DEFAULT 0, lungo REAL DEFAULT 0, corto REAL DEFAULT 0, delay REAL DEFAULT 0, quando REAL)')
+    return c
+
+
+def _voce_leggi(nome):
+    if not nome:
+        return None
+    with _LOCK:
+        c = _voce_db()
+        r = c.execute('SELECT chiara, corposa, sibilante, lungo, corto, delay FROM voci WHERE cantante=?', (nome,)).fetchone()
+        c.close()
+    return r
+
+
+def _voce_salva(nome, v):
+    """Media con le volte prima: la voce si conosce sempre meglio."""
+    with _LOCK:
+        c = _voce_db()
+        r = c.execute('SELECT chiara, corposa, sibilante, volte FROM voci WHERE cantante=?', (nome,)).fetchone()
+        n = min(5, r[3]) if r and r[0] is not None else 0
+        v = [(r[i] * n + v[i]) / (n + 1) if n else v[i] for i in range(3)]
+        c.execute('INSERT OR IGNORE INTO voci (cantante) VALUES (?)', (nome,))
+        c.execute('UPDATE voci SET chiara=?, corposa=?, sibilante=?, volte=volte+1, quando=? WHERE cantante=?',
+                  (v[0], v[1], v[2], time.time(), nome))
+        c.commit()
+        c.close()
+
+
+def _voce_mano(nome, quale, diff):
+    with _LOCK:
+        c = _voce_db()
+        c.execute('INSERT OR IGNORE INTO voci (cantante) VALUES (?)', (nome,))
+        c.execute('UPDATE voci SET %s=MAX(-6, MIN(6, %s+?)) WHERE cantante=?' % (quale, quale), (diff, nome))
+        c.commit()
+        c.close()
+
+
+def _voce_centro():
+    """Il centro si sposta verso le voci sentite con questi microfoni."""
+    try:
+        with _LOCK:
+            c = _voce_db()
+            r = c.execute('SELECT COUNT(*), SUM(chiara), SUM(corposa), SUM(sibilante) FROM voci '
+                          'WHERE chiara IS NOT NULL').fetchone()
+            c.close()
+        if r[0]:
+            return [(VOCE_CENTRO[i] * 4 + r[i + 1]) / (4 + r[0]) for i in range(3)]
+    except Exception:
+        pass
+    return list(VOCE_CENTRO)
+
+
+def voce_ritocchi(v, centro=None):
+    """(chiara, corposa, sibilante) -> ritocchi. Voce chiara e sottile: piu' ambiente, meno aria. Voce scura e
+    corposa: code piu' corte e asciutte, piu' aria, cosi' non si impasta. Voce sibilante: meno aria e meno eco."""
+    centro = centro or _voce_centro()
+    c, g, s = (max(-1.0, min(1.0, (v[i] - centro[i]) / VOCE_PASSO[i])) for i in range(3))
+    return {'riverbero_db': 1.0 * c - 0.6 * g, 'corto_db': 0.4 * c - 1.0 * g,
+            'delay_db': 0.8 * c - 0.8 * max(0.0, s), 'presenza_db': -1.0 * c - 0.4 * max(0.0, s),
+            'coda': 1.0 + 0.12 * c - 0.06 * g}
+
+
+def _con_voce(sc, r):
+    """Le scelte del brano coi ritocchi della voce. r = le tre misure, piu' le preferenze a mano se ci sono."""
+    out = dict(sc)
+    if not r:
+        return out
+    if r[0] is not None:
+        k = voce_ritocchi(r[:3])
+        for n in ('riverbero_db', 'corto_db', 'delay_db', 'presenza_db'):
+            out[n] = round(out[n] + k[n], 1)
+        out['decay_s'] = round(max(0.9, min(2.6, out['decay_s'] * k['coda'])), 2)
+        out['decay2_s'] = round(max(0.5, min(1.3, out['decay2_s'] * k['coda'])), 2)
+    if len(r) > 3:
+        for n, d in zip(('riverbero_db', 'corto_db', 'delay_db'), r[3:6]):
+            out[n] = round(min(0.0, out[n] + (d or 0.0)), 1)
+    return out
+
+
+def _mandate(m, c, sc, riv, dly, piano=False):
+    """Mandate del microfono c agli effetti. piano = a passi di mezzo dB (si sta cantando)."""
+    for k, n in [(k, 'riverbero_db' if i == 0 else 'corto_db') for i, k in enumerate(riv)] + [(k, 'delay_db') for k in dly]:
+        a = '/ch/%02d/mix/%02d/level' % (c, 6 + k)
+        if piano:
+            f = m.get(a)
+            ora = db_fader(f) if f is not None else sc[n]
+            s = _SEND.get((c, k))
+            if s and abs(ora - s[1]) > 1.0:
+                continue                                     # l'ha appena spostata l'utente: resta la sua
+            while abs(sc[n] - ora) > 0.5:
+                ora += 0.5 if sc[n] > ora else -0.5
+                m.set(a, float(n_fader(ora)))
+                time.sleep(0.15)
+        m.set(a, float(n_fader(sc[n])))
+        _SEND[(c, k)] = (n, sc[n], _CHI['brano'])
+
+
+def _mano_effetti(m, mic, riv, dly):
+    """Mandate spostate dall'utente dopo le nostre: restano per QUEL cantante."""
+    diff = {}
+    for (c, k), (n, db, nome) in list(_SEND.items()):
+        if nome and c in mic and k in riv + dly:
+            f = m.get('/ch/%02d/mix/%02d/level' % (c, 6 + k))
+            d = db_fader(f) - db if f is not None else 0.0
+            if 1.0 < abs(d) <= 15.0 and abs(d) > abs(diff.get((nome, n), 0.0)):
+                diff[(nome, n)] = d
+    for (nome, n), d in diff.items():
+        _voce_mano(nome, {'riverbero_db': 'lungo', 'corto_db': 'corto', 'delay_db': 'delay'}[n], d)
+        _log('%s: %s spostato a mano di %+.1f dB, lo ricordo' % (nome, n[:-3], d))
+
+
+def misura_voce(S):
+    """S = potenza media nelle 100 bande (20 Hz - 20 kHz) dell'analizzatore del mixer."""
+    f = [20.0 * 1000.0 ** (i / 99.0) for i in range(100)]
+
+    def d(a, b):
+        return 10 * math.log10(sum(p for p, x in zip(S, f) if a <= x < b) + 1e-14)
+    corpo, alti = d(250, 900), d(2000, 5000)
+    return (alti - corpo, d(90, 250) - corpo, d(6000, 11000) - alti)
+
+
+def _blocco(d):
+    import struct
+    p = d.index(b',b') + 4
+    n = struct.unpack('<i', d[p + 4:p + 8])[0]
+    return [x / 256.0 for x in struct.unpack('<%dh' % n, d[p + 8:p + 8 + 2 * n])]
+
+
+def _in_onda():
+    cur = _STATO.get('ultimo_brano')
+    s = cur[1] if cur else None
+    return bool(s is not None and getattr(s, 'is_playing', False) and not getattr(s, 'is_paused', False))
+
+
+def _mic_dove(m, mic, tuo, messo):
+    """Rilegge i fader: quello spostato a mano diventa la posizione dell'utente."""
+    for c in mic:
+        f = m.get('/ch/%02d/mix/fader' % c)
+        if f is None:
+            continue
+        f = db_fader(f)
+        if c not in tuo or abs(f - messo.get(c, tuo[c])) > 1.0:
+            tuo[c] = f
+            messo.pop(c, None)
+
+
+def _mic_porta(m, mic, tuo, messo, giu):
+    """Ogni microfono dove l'ha messo l'utente, meno quanto serve (giu) per restare sotto il tetto."""
+    for c in mic:
+        if c not in tuo or tuo[c] <= -60:
+            continue
+        meta, v = tuo[c] - giu.get(c, 0.0), messo.get(c, tuo[c])
+        if abs(meta - v) > 0.05:
+            b = '/ch/%02d' % c
+            if meta < v:
+                _fader(m, b, meta, v)
+            while v < meta - 0.01:
+                v2 = min(meta, v + 0.5)
+                _fader(m, b, v2, v)
+                v = v2
+                time.sleep(0.1)
+        if giu.get(c, 0.0) > 0.05:
+            messo[c] = meta
+        elif messo.pop(c, None) is not None:
+            _log('mic %d: torna dove l\'hai messo tu (%+.1f dB)' % (c, tuo[c]))
+    _mic_file(tuo, messo)
+
+
+def _mic_file(tuo=None, messo=None):
+    """I fader abbassati si ricordano: se KaraDom si chiude a meta', al prossimo avvio tornano al loro posto."""
+    import json
+    f = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'KaraDom', 'regia_tetto_mic.json')
+    try:
+        if tuo is None:
+            d = json.load(open(f, encoding='utf-8'))
+            return {int(c): v[0] for c, v in d.items()}, {int(c): v[1] for c, v in d.items()}
+        json.dump({c: (tuo[c], messo[c]) for c in messo}, open(f, 'w', encoding='utf-8'))
+    except Exception:
+        pass
+    return {}, {}
+
+
+def _voce_giro():
+    """Ascolta i microfoni mentre si canta: volume sotto il tetto (solo in giu') e carattere della voce."""
+    from collections import deque
+    s, ip, t_abb, t_fad = None, None, 0.0, 0.0
+    tuo, messo = _mic_file()
+    q, storia, mic, fx, gen, rta, giu = {}, {}, [], None, None, None, {}
+
+    def mixer(f, *a):
+        m = Mixer(ip)
+        try:
+            return f(m, *a)
+        finally:
+            m.chiudi()
+
+    def rta_metti(m, v):
+        prima = m.get('/-stat/rta/source')
+        if prima is not None:
+            m.set('/-stat/rta/source', int(v))
+        return prima
+
+    def brano_nuovo(m):
+        if rta:
+            rta_metti(m, rta['prima'])
+        canali = microfoni(m)
+        _mic_dove(m, canali, tuo, messo)
+        _mic_porta(m, canali, tuo, messo, {c: giu.get((_CHI['brano'], c), 0.0) for c in canali} if _CHI['brano'] else {})
+        return canali, effetti(m)
+
+    def fine(m):
+        if rta:
+            rta_metti(m, rta['prima'])
+        _mic_dove(m, mic, tuo, messo)
+        _mic_porta(m, mic, tuo, messo, {})
+
+    def pronta(c, v):
+        try:
+            mixer(_voce_pronta, c, v, fx)
+        except Exception as e:
+            _log('voce: %s' % e)
+    while True:
+        try:
+            if not (auto_acceso() and _in_onda() and _STATO['ip']):
+                if s is not None:
+                    s.close()
+                    s = None
+                    mixer(fine)
+                    rta, gen = None, None
+                time.sleep(0.5)
+                continue
+            if s is None or ip != _STATO['ip']:
+                ip, t_abb = _STATO['ip'], 0.0
+                if s is not None:
+                    s.close()
+                s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                s.settimeout(0.5)
+            if gen != _STATO['gen']:
+                gen = _STATO['gen']
+                mic, fx = mixer(brano_nuovo)
+                rta, _CHI['voci'] = None, {}
+                q, storia = {c: deque(maxlen=8) for c in mic}, {c: deque(maxlen=400) for c in mic}
+            if not mic:
+                time.sleep(1)
+                continue
+            adesso = time.time()
+            if adesso - t_abb > 5:
+                t_abb = adesso
+                s.sendto(_osc('/meters', '/meters/1'), (ip, PORTA))
+                if rta:
+                    s.sendto(_osc('/meters', '/meters/4'), (ip, PORTA))
+            if adesso - t_fad > 1.0:
+                t_fad = adesso
+                mixer(_mic_dove, mic, tuo, messo)
+            d = s.recv(4096)
+            if d.startswith(b'/meters/4'):
+                if rta and adesso > rta['da'] and rta.get('canta'):
+                    for i, v in enumerate(_blocco(d)[:100]):
+                        rta['S'][i] += 10 ** (v / 10.0)
+                    rta['n'] += 1
+                    if rta['n'] >= 160:                       # 8 secondi di canto vero
+                        v = misura_voce([x / rta['n'] for x in rta['S']])
+                        mixer(rta_metti, rta['prima'])
+                        threading.Thread(target=pronta, args=(rta['ch'], v), daemon=True, name='regia242voce1').start()
+                        rta = None
+                continue
+            if not d.startswith(b'/meters/1'):
+                continue
+            liv, t = _blocco(d), _tetto()
+            for c in mic:
+                q[c].append(liv[c - 1])
+                storia[c].append(liv[c - 1])
+                ora = messo.get(c, tuo.get(c, -90.0))
+                if t is None or ora <= -60 or len(q[c]) < 8:
+                    continue
+                M = 10 * math.log10(sum(10 ** (x / 10.0) for x in q[c]) / 8) + ora - MIC_PICCO
+                if M > t - TETTO_MARGINE and ora > tuo[c] - MIC_GIU:
+                    nuovo = max(tuo[c] - MIC_GIU, ora - min(1.5, M - t + TETTO_MARGINE + 0.2))
+                    if c not in messo:
+                        _log('mic %d oltre il tetto (%.1f LUFS-M): lo abbasso' % (c, M))
+                    messo[c] = nuovo
+                    giu[(_CHI['brano'], c)] = tuo[c] - nuovo
+                    mixer(_fader, '/ch/%02d' % c, nuovo, ora)
+                    _mic_file(tuo, messo)
+            forte = max(mic, key=lambda c: liv[c - 1])
+            fondo = sorted(storia[forte])[len(storia[forte]) // 5]
+            canta = len(storia[forte]) > 60 and liv[forte - 1] > max(-58.0, fondo + 12.0)
+            if rta:
+                rta['canta'] = canta and forte == rta['ch']
+                if adesso - rta['t'] > 90:
+                    mixer(rta_metti, rta['prima'])
+                    _CHI['voci'][rta['ch']] = None
+                    rta = None
+            elif canta and forte not in _CHI['voci'] and fx:
+                prima = mixer(rta_metti, forte - 1)
+                if prima is None:
+                    _CHI['voci'][forte] = None
+                else:
+                    rta, t_abb = {'ch': forte, 'prima': prima, 'S': [0.0] * 100, 'n': 0, 't': adesso, 'da': adesso + 0.6}, 0.0
+                    _CHI['voci'][forte] = None
+        except socket.timeout:
+            t_abb = 0.0
+        except Exception as e:
+            if str(e) != _STATO.get('voce_err'):
+                _STATO['voce_err'] = str(e)
+                _log('voce: %s' % e)
+            t_abb = 0.0
+            time.sleep(1)
+
+
+def _voce_pronta(m, c, v, fx):
+    """La voce del microfono c e' stata capita: si ricorda e si ritoccano i SUOI effetti, piano."""
+    prima = any(_CHI['voci'].values())
+    _CHI['voci'][c] = v
+    nome = '' if prima else _CHI['brano']                    # il primo che canta e' quello scritto in scaletta
+    riga = v
+    if nome:
+        _voce_salva(nome, v)
+        riga = _voce_leggi(nome)
+    sc = _CHI.get('brano_sc')
+    if not sc:
+        return
+    sc = _con_voce(sc, riga)
+    if not nostri_accesi():
+        _mandate(m, c, sc, fx['riverbero'][:2], fx['delay'][:1], piano=True)
+        _presenza(m, [c], sc['presenza_db'] - BASE['presenza_db'], lambda *_: None)
+    _log('%s, mic %d: voce chiara %+.1f corposa %+.1f sibilante %+.1f -> riverbero %+.1f, corto %+.1f, delay %+.1f, aria %+.1f dB'
+         % (nome or 'altra voce', c, v[0], v[1], v[2], sc['riverbero_db'], sc['corto_db'], sc['delay_db'], sc['presenza_db']))
+
+
+def _aggiungi_voce(ip, a):
+    """Chi canta e che voce ha, dopo aver ricordato gli effetti spostati a mano."""
+    try:
+        m = Mixer(ip)
+        try:
+            if not nostri_accesi():
+                fx = effetti(m)
+                _mano_effetti(m, [c for c, _ in _SEND], fx['riverbero'][:2], fx['delay'][:1])
+        finally:
+            m.chiudi()
+        a.update(cantante=_CHI['brano'], voce=_voce_leggi(_CHI['brano']))
+    except Exception as e:
+        _log('cantante: %s' % e)
+    return a
+
+
 def apply():
     if not _titolare():
         return False
@@ -1975,6 +2600,8 @@ def apply():
             if (path_prima and not getattr(self, '_bu_carica_sottofondo', False) and not k.get('solo_audio')
                     and '://' not in str(path_prima) and os.path.splitext(str(path_prima))[1].lower() in _EST
                     and os.path.isfile(str(path_prima))):
+                chi, quando = _STATO.pop('cantante', ('', 0))
+                _CHI['brano'] = chi if time.time() - quando < 120 else ''
                 _prima_del_play(str(path_prima), self)
         except Exception as e:
             _log('prima del play: %s' % e)
@@ -2090,6 +2717,7 @@ def apply():
 
         def play_brano(self, *a, **k):
             sy = getattr(self, 'system', None)
+            _STATO['cantante'] = (_cantante(k.get('cantante', a[2] if len(a) > 2 else '')), time.time())
             if sy is not None:
                 _z242 = sy.__dict__.get('_pb242_zitto', False)
                 sy.__dict__['_pb242_zitto'] = True          # il tono della riga rimesso dalla libreria non e' una scelta
@@ -2120,8 +2748,13 @@ def apply():
                         sy.__dict__['_pb242_zitto'] = _z242
         L.play_brano = play_brano
     threading.Thread(target=_prepara_scaletta, daemon=True, name='regia242scaletta').start()
+    try:
+        _tetto_aggancia()
+    except Exception as e:
+        _log('tetto: %s' % e)
+    threading.Thread(target=_voce_giro, daemon=True, name='regia242voce').start()
     S._ver242 = _VER
-    _log('regia attiva (v%d): SOLO effetti ed EQ (riverberi, delay a tempo, effetto sulla voce, presenza); i volumi li fa il titolare' % _VER)
+    _log('regia attiva (v%d): effetti ed EQ per brano e per cantante; tetto %s LUFS-M per base e microfoni (solo in giu\')' % (_VER, _tetto()))
     return True
 
 
