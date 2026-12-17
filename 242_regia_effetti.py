@@ -670,7 +670,7 @@ def analizza(path, ffmpeg="ffmpeg", sr=11025):
 
 
 # ================================================================== aggancio a KaraDom
-_VER = 43
+_VER = 44
 # v42 [16-12-2026] utente: "gli effetti qualsiasi brano canto rimangono li'" -> 69% dei brani cadeva in "medio" = stessi valori
 # v40 [09-12-2026] utente: "sulla regia metti appena meno riverbero" -> mandate voce ai riverberi -1,5 dB (lungo -7,5, corto -9,5)
 # v39 [07-12-2026] utente: "MA LO DEVE FARE DA SOLO" -> ritorni degli effetti trovati a -inf/-55/-54 (scena o altro
@@ -2395,6 +2395,7 @@ def _voce_giro():
     s, ip, t_abb, t_fad = None, None, 0.0, 0.0
     tuo, messo = _mic_file()
     q, storia, mic, fx, gen, rta, giu = {}, {}, [], None, None, None, {}
+    fondi = {}
 
     def mixer(f, *a):
         m = Mixer(ip)
@@ -2403,10 +2404,19 @@ def _voce_giro():
         finally:
             m.chiudi()
 
-    def rta_metti(m, v):
+    pos_prima = [None]
+
+    def rta_metti(m, v, pre=False):
         prima = m.get('/-stat/rta/source')
         if prima is not None:
             m.set('/-stat/rta/source', int(v))
+            if pre:                                   # [v44] la voce com'entra, prima di filtro ed EQ
+                if pos_prima[0] is None:
+                    pos_prima[0] = m.get('/-stat/rta/pos')
+                m.set('/-stat/rta/pos', 0)
+            elif pos_prima[0] is not None:
+                m.set('/-stat/rta/pos', int(pos_prima[0]))
+                pos_prima[0] = None
         return prima
 
     def brano_nuovo(m):
@@ -2428,6 +2438,12 @@ def _voce_giro():
             mixer(_voce_pronta, c, v, fx)
         except Exception as e:
             _log('voce: %s' % e)
+
+    def tono(c, v, lv):
+        try:
+            mixer(_tono_voce, c, v, lv)
+        except Exception as e:
+            _log('tono: %s' % e)
     while True:
         try:
             if not (auto_acceso() and _in_onda() and _STATO['ip']):
@@ -2449,6 +2465,7 @@ def _voce_giro():
                 mic, fx = mixer(brano_nuovo)
                 rta, _CHI['voci'] = None, {}
                 q, storia = {c: deque(maxlen=8) for c in mic}, {c: deque(maxlen=400) for c in mic}
+                fondi = {}
             if not mic:
                 time.sleep(1)
                 continue
@@ -2467,10 +2484,22 @@ def _voce_giro():
                     for i, v in enumerate(_blocco(d)[:100]):
                         rta['S'][i] += 10 ** (v / 10.0)
                     rta['n'] += 1
-                    if rta['n'] >= 160:                       # 8 secondi di canto vero
+                    if rta['n'] >= 160 and not rta.get('pre'):    # 8 secondi di canto vero
                         v = misura_voce([x / rta['n'] for x in rta['S']])
-                        mixer(rta_metti, rta['prima'])
                         threading.Thread(target=pronta, args=(rta['ch'], v), daemon=True, name='regia242voce1').start()
+                        if TONO_ACCESO:                       # [v44] altri 8 s: la voce PRIMA dell'EQ -> filtro, comp, EQ
+                            mixer(rta_metti, rta['ch'] - 1, True)
+                            rta.update(pre=True, S=[0.0] * 100, n=0, da=adesso + 0.6, t=adesso)
+                        else:
+                            mixer(rta_metti, rta['prima'])
+                            rta = None
+                    elif rta['n'] >= 160:
+                        v = misura_voce([x / rta['n'] for x in rta['S']])
+                        st = list(storia[rta['ch']])
+                        f0 = fondi.get(rta['ch'], sorted(st)[len(st) // 5] if st else -90.0)
+                        lv = [x for x in st if x > max(-58.0, f0 + 12.0)]
+                        mixer(rta_metti, rta['prima'])
+                        threading.Thread(target=tono, args=(rta['ch'], v, lv), daemon=True, name='regia242tono').start()
                         rta = None
                 continue
             if not d.startswith(b'/meters/1'):
@@ -2493,6 +2522,8 @@ def _voce_giro():
                     _mic_file(tuo, messo)
             forte = max(mic, key=lambda c: liv[c - 1])
             fondo = sorted(storia[forte])[len(storia[forte]) // 5]
+            if len(storia[forte]) > 60:              # [v44] il fondo piu' basso sentito nel brano: chi canta a lungo
+                fondo = fondi[forte] = min(fondi.get(forte, fondo), fondo)    # senza pause resta 'canta'
             canta = len(storia[forte]) > 60 and liv[forte - 1] > max(-58.0, fondo + 12.0)
             if rta:
                 rta['canta'] = canta and forte == rta['ch']
@@ -2535,6 +2566,79 @@ def _voce_pronta(m, c, v, fx):
         _presenza(m, [c], sc['presenza_db'] - BASE['presenza_db'], lambda *_: None)
     _log('%s, mic %d: voce chiara %+.1f corposa %+.1f sibilante %+.1f -> riverbero %+.1f, corto %+.1f, delay %+.1f, aria %+.1f dB'
          % (nome or 'altra voce', c, v[0], v[1], v[2], sc['riverbero_db'], sc['corto_db'], sc['delay_db'], sc['presenza_db']))
+
+
+# ------------------------------------------------------------------ [v44] filtro, compressore ed EQ per chi canta
+# [17-12-2026] utente: «fai regolare tutto alla regia, anche l'eq». La regia NON sente la sala: decide solo cio' che dipende
+# dalla VOCE com'entra nel microfono (analizzatore messo PRIMA dell'EQ per 8 s): rimbombo/scatola e quanto va dal piano
+# al forte. Niente guadagno, nessun compressore che alza (make-up 0 = mai piu' innesco), bande strette anti-fischio MAI
+# toccate. Ogni cosa spostata a mano dopo la regia resta tua finche' KaraDom non si chiude.
+TONO_ACCESO = True
+TONO_HPF = (100.0, 140.0)       # Hz: voce normale -> molto rimbombante (effetto prossimita')
+TONO_TAGLIO_MAX = 6.0           # dB di taglio massimo sulla banda larga 150-500 Hz
+_TONO = {}                      # (canale, indirizzo) -> valore scritto dalla regia
+_TONO_TUO = set()
+
+
+def _tono_scrivi(m, c, a, v, tol):
+    k = (c, a)
+    if k in _TONO_TUO:
+        return False
+    ora = m.get(a)
+    if ora is not None and k in _TONO and abs(float(ora) - float(_TONO[k])) > tol:
+        _TONO_TUO.add(k)
+        _log('mic %d: %s spostato a mano, resta il tuo' % (c, a.split('/', 3)[-1]))
+        return False
+    m.set(a, v)
+    _TONO[k] = v
+    return True
+
+
+def tono_scelte(v, lv, centro=None):
+    """v = (chiara, corposa, sibilante) della voce PRIMA dell'EQ; lv = livelli del meter mentre canta (dB).
+    -> passa-alto Hz, taglio dB sulla banda 150-500 Hz, rapporto (indice XR18), soglia dB."""
+    centro = centro or VOCE_CENTRO
+    troppo = max(0.0, min(6.0, v[1] - centro[1]))             # corposa oltre una voce finita = rimbombo/scatola
+    hpf = TONO_HPF[0] + (TONO_HPF[1] - TONO_HPF[0]) * troppo / 6.0
+    taglio = -min(TONO_TAGLIO_MAX, 0.67 * troppo)
+    rapp, soglia = None, None
+    if lv and len(lv) >= 40:
+        lv = sorted(lv)
+        salto = lv[int(len(lv) * 0.9)] - lv[int(len(lv) * 0.1)]
+        rapp = 3 if salto < 8 else 4 if salto < 12 else 5 if salto < 16 else 6     # 2:1 2,5:1 3:1 4:1
+        soglia = max(-40.0, min(-6.0, lv[len(lv) // 2]))
+    return round(hpf), round(taglio, 1), rapp, soglia
+
+
+_RAPPORTI = (1.1, 1.3, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 7.0, 10.0, 20.0, 100.0)
+
+
+def _tono_voce(m, c, v, lv):
+    hpf, taglio, rapp, soglia = tono_scelte(v, lv)
+    b = '/ch/%02d' % c
+    fatto = []
+    if _tono_scrivi(m, c, b + '/preamp/hpon', 1, 0.5) | _tono_scrivi(
+            m, c, b + '/preamp/hpf', float(math.log(hpf / 20.0) / math.log(20.0)), 0.02):
+        fatto.append('passa-alto %d Hz' % hpf)
+    for k in range(1, 5):                                     # la banda LARGA dei bassi-medi, mai le strette
+        t, f, q = m.get(b + '/eq/%d/type' % k), m.get(b + '/eq/%d/f' % k), m.get(b + '/eq/%d/q' % k)
+        if t is None or f is None or q is None:
+            continue
+        hz, qq = 20.0 * 1000.0 ** float(f), 10.0 * 0.03 ** float(q)
+        if int(t) == 2 and 150.0 <= hz <= 500.0 and qq <= 3.0:
+            if _tono_scrivi(m, c, b + '/eq/%d/g' % k, float(n_gain(taglio)), 0.02):
+                fatto.append('EQ %d Hz %+.1f dB' % (hz, taglio))
+            break
+    if rapp is not None:
+        ok = _tono_scrivi(m, c, b + '/dyn/ratio', int(rapp), 0.5)
+        ok |= _tono_scrivi(m, c, b + '/dyn/thr', float((soglia + 60.0) / 60.0), 0.02)
+        if ok:
+            for a, x in (('/dyn/mode', 0), ('/dyn/knee', 2.0 / 5.0), ('/dyn/attack', 10.0 / 120.0),
+                         ('/dyn/release', math.log(150.0 / 5.0) / math.log(800.0)), ('/dyn/mgain', 0.0),
+                         ('/dyn/mix', 1.0), ('/dyn/on', 1)):
+                _tono_scrivi(m, c, b + a, x, 0.02 if isinstance(x, float) else 0.5)
+            fatto.append('compressore %s:1 da %.0f dB' % (('%g' % _RAPPORTI[rapp]).replace('.', ','), soglia))
+    _log('mic %d, voce prima dell\'EQ: corposa %+.1f -> %s' % (c, v[1], ', '.join(fatto) or 'niente (tutto tuo)'))
 
 
 def _aggiungi_voce(ip, a):

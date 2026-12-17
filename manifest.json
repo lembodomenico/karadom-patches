@@ -296,7 +296,9 @@
     "384_expander_non_satura.py",
     "386_whatsapp_gruppi.py",
     "388_rimetti_mixer.py",
-    "389_sala_al_tetto.py"
+    "389_sala_al_tetto.py",
+    "390_allenatore.py",
+    "391_colore_parola.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -466,7 +468,7 @@
     "239_preferiti_senza_blocchi.py": "ad50eda8e4a5b278",
     "240_niente_lavori_mentre_suona.py": "e037b4babd76d63e",
     "241_regia_volume_base.py": "4286a5c25495643b",
-    "242_regia_effetti.py": "d6587d249b9962b0",
+    "242_regia_effetti.py": "09320109d6af06d1",
     "245_db_brani.py": "535d558fb7bb31ab",
     "246_spia_avvio.py": "22ead15693ba1b0f",
     "247_ridisegna_avvio.py": "02a9e9d34904aee6",
@@ -595,6 +597,8 @@
     "384_expander_non_satura.py": "82aa944cab1f397e",
     "386_whatsapp_gruppi.py": "fcf78bbede6420b6",
     "388_rimetti_mixer.py": "e089f24e0b933195",
-    "389_sala_al_tetto.py": "66f0517480f18640"
+    "389_sala_al_tetto.py": "66f0517480f18640",
+    "390_allenatore.py": "6509641a61014d3e",
+    "391_colore_parola.py": "2718449c0ea2509d"
   }
 }
