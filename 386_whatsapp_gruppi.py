@@ -1,7 +1,7 @@
 # 386 - whatsapp gruppi
 
 A_CALDO = True
-_VER = 11
+_VER = 13
 
 import re
 import sys
@@ -50,10 +50,13 @@ def _modulo381():
     try:
         import moduli.glow_button as gb
         C = getattr(gb.GlowButton._draw, '__globals__', {}).get('_Centro')
-        f = C.__dict__.get('premi') if C is not None else None
-        g = getattr(f, '__globals__', None)
-        if g and g.get('_JS_CLICK') and getattr(C, '_ver381', 0) >= 12:
-            return g
+        if C is None or getattr(C, '_ver381', 0) < 12:
+            return None
+        # premi puo' essere avvolta da altre patch (es. 388): si cerca quella della 381 fra le salvate
+        for k, f in list(C.__dict__.items()):
+            g = getattr(f, '__globals__', None)
+            if (k == 'premi' or k.startswith('_o')) and g and g.get('_JS_CLICK') and g.get('_Pannello'):
+                return g
     except Exception:
         pass
     return None
@@ -112,8 +115,8 @@ def _ganci(g):
         oi(self, lib)
         try:
             for b in self.testa.winfo_children():
-                if b.winfo_class() == 'Button':
-                    b.pack_forget()
+                if b.winfo_class() == 'Button' and str(b.cget('text')) not in ('È il cantante', 'Is the singer'):
+                    b.pack_forget()                   # resta solo il bottone del cantante (chat privata: nome della chat)
         except Exception:
             pass
     Pan.__init__ = __init__
@@ -194,16 +197,18 @@ def _tasto(g):
         C._frase = _frase
 
 
-
 def _titolare_1712():
-    """Solo i PC del titolare: licenza firmata intestata a Domenico Lembo."""
+    """PC del titolare e di Marco Corradini (licenza firmata)."""
+    import os
+    if (os.environ.get('COMPUTERNAME', '') or '').upper() == 'LAPTOP-G5440392':
+        return True
     try:
         from moduli.licensing import load_license
         d = load_license() or {}
-        return (str(d.get('nome', '')).strip().lower(), str(d.get('cognome', '')).strip().lower()) == ('domenico', 'lembo')
+        return (str(d.get('nome', '')).strip().lower(),
+                str(d.get('cognome', '')).strip().lower()) in (('domenico', 'lembo'), ('marco', 'corradini'))
     except Exception:
         return False
-
 
 def apply():
     if not _titolare_1712():

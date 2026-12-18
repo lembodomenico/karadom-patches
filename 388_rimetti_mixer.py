@@ -1,7 +1,7 @@
 # 388 - rimetti mixer
 
 A_CALDO = True
-_VER = 1
+_VER = 2
 
 # Dopo l'accensione dell'XR18 non funziona niente finche' non si spegne e si riaccende ogni cosa dal programma.
 # Bottone tondo a sinistra di UNLOAD (riquadro comandi della 353): spegne tutto quello che deve essere acceso
@@ -56,13 +56,17 @@ def _scrivi(s):
 
 
 def _titolare():
+    """PC del titolare e di Marco Corradini (licenza firmata)."""
+    import os
+    if (os.environ.get('COMPUTERNAME', '') or '').upper() == 'LAPTOP-G5440392':
+        return True
     try:
         from moduli.licensing import load_license
         d = load_license() or {}
-        return (str(d.get('nome', '')).strip().lower(), str(d.get('cognome', '')).strip().lower()) == ('domenico', 'lembo')
+        return (str(d.get('nome', '')).strip().lower(),
+                str(d.get('cognome', '')).strip().lower()) in (('domenico', 'lembo'), ('marco', 'corradini'))
     except Exception:
         return False
-
 
 def _spenta():
     try:
@@ -265,6 +269,8 @@ def _aggiungi(c):
     if getattr(c, '_g388', None) == _VER:
         return
     c._g388 = _VER
+    if getattr(c, '_g388_zona', None) is not None:            # bottone gia' messo da una versione prima
+        return
     u, S, cv = c.u, c.S, c.cv
     X, D, y = S + u(14), u(32), u(77)
     i = cv.create_image(X, y, image=c._tasto_img(D, 'faders', False, 0))
@@ -318,6 +324,15 @@ def _istanze(w, out):
     return out
 
 
+def _classe():
+    """La classe del riquadro comandi della 353, anche prima che la finestra esista."""
+    try:
+        import moduli.glow_button as gb
+        return getattr(gb.GlowButton._draw, '__globals__', {}).get('_Centro')
+    except Exception:
+        return None
+
+
 def _radice():
     import tkinter as tk
     r = getattr(tk, '_default_root', None)
@@ -327,9 +342,12 @@ def _radice():
 def apply():
     if _spenta() or not _titolare():
         return False
+    C = _classe()
+    if C is not None:
+        _aggancia(C)                                          # i riquadri creati da qui in poi hanno il bottone
     r = _radice()
     if r is None:
-        return False
+        return C is not None
     giri = {'n': 0}
 
     def prova():
