@@ -1,7 +1,7 @@
 # 392 - MIDI nella normalizzazione
 
 A_CALDO = True
-_VER = 2
+_VER = 3
 
 import ctypes
 import math
@@ -22,15 +22,7 @@ def _log(s):
 
 
 def _chi_si():
-    if (os.environ.get('COMPUTERNAME', '') or '').upper() == 'DOMMSI':
-        return True
-    try:
-        from moduli.licensing import load_license
-        d = load_license() or {}
-        return (str(d.get('nome', '')).strip().lower(),
-                str(d.get('cognome', '')).strip().lower()) == ('marco', 'corradini')
-    except Exception:
-        return False
+    return True
 
 
 def _versione_vera():
@@ -61,12 +53,31 @@ def _attiva():
         return False
 
 
+_LIV = []
+
+
 def _target():
+    """I MIDI vanno dove vanno gli MP3 al 100%: la mediana degli MP3 misurati su questo PC."""
+    if _LIV:
+        return _LIV[0]
+    v = -11.0
     try:
         from moduli.database import Database
-        return float(Database.get_config('normalizzazione_target', '-14.0'))
+        import sqlite3
+        c = sqlite3.connect(Database.DB_PATH, timeout=5)
+        try:
+            m = sorted(r[0] for r in c.execute(
+                "select lufs from volume_cache where lufs > -60 and lower(path) like '%.mp3'"))
+        finally:
+            c.close()
+        if len(m) >= 50:
+            v = m[len(m) // 2]
     except Exception:
-        return -14.0
+        pass
+    v = max(-14.0, min(-9.0, float(v)))
+    _LIV.append(v)
+    _log('livello MP3 al 100%%: %.1f LUFS, i MIDI vanno li\'' % v)
+    return v
 
 
 def _e_midi(p):
@@ -91,7 +102,7 @@ def _banco():
 
 def chiave(p):
     """Un MIDI suona come il banco che lo suona: la cache tiene file + banco."""
-    return '%s|banco=%s' % (p, _banco()) if _e_midi(p) and '|banco=' not in str(p) else p
+    return '%s|banco=%s|liv=mp3' % (p, _banco()) if _e_midi(p) and '|banco=' not in str(p) else p
 
 
 # ------------------------------------------------------------------ misura
