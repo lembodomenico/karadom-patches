@@ -299,7 +299,8 @@
     "390_allenatore.py",
     "391_colore_parola.py",
     "392_midi_normalizzati.py",
-    "394_tendina_dentro_lo_schermo.py"
+    "394_tendina_dentro_lo_schermo.py",
+    "398_expander_al_100.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -601,6 +602,7 @@
     "390_allenatore.py": "6509641a61014d3e",
     "391_colore_parola.py": "2718449c0ea2509d",
     "392_midi_normalizzati.py": "ef7a4ada1d5aa7ce",
-    "394_tendina_dentro_lo_schermo.py": "43256deaac4d128a"
+    "394_tendina_dentro_lo_schermo.py": "43256deaac4d128a",
+    "398_expander_al_100.py": "ee734449359cc072"
   }
 }
