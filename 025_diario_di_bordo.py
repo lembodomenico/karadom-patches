@@ -1,8 +1,7 @@
 # 025 - il programma puo' raccontare cosa fa, se glielo si chiede dal pannello.
 
 URL = "https://karadom.it/debug.php"
-OGNI = 20               # secondi fra un invio e l'altro
-MAX_CODA = 2000         # righe tenute in memoria fra un invio e l'altro
+MAX_CODA = 60000        # righe tenute in memoria finche' il server non le viene a prendere
 
 
 def _spenta():
@@ -11,6 +10,18 @@ def _spenta():
         return str(Database.get_config('patch_025', '1')).strip() in ('0', 'no', 'off')
     except Exception:
         return False
+
+
+def _versione_5312():
+    for dove, come in (('moduli.versione', 'APP_VERSION'), ('moduli.ui', 'APP_VERSION'),
+                       ('moduli.updater', 'CURRENT_VERSION')):
+        try:
+            v = str(getattr(__import__(dove, fromlist=[come]), come) or '')
+            if v:
+                return tuple(int(x) for x in v.split('.')[:3]) >= (5, 3, 12)
+        except Exception:
+            continue
+    return False
 
 
 def _serial():
@@ -261,35 +272,70 @@ def _accendi(serial):
         except Exception:
             pass
 
-    def gira():
-        apri_bocca()
-        while True:
-            time.sleep(OGNI)
+    stato = {'spento': False}
+    lucchetto = threading.Lock()
+
+    def consegna(_dati=None):
+        if stato['spento'] or not lucchetto.acquire(False):
+            return
+        try:
             try:
                 segui_il_file()
             except Exception:
                 pass
-            if not coda:
-                continue
-            pezzo, coda[:] = list(coda), []
-            try:
-                esito = _parla(serial, pezzo)
-            except Exception:
-                esito = None
-            if esito is None:
-                # ⛔ Non ci sono riuscito: le righe NON si buttano. Tornano
-                #    in testa alla coda e si riprova al giro dopo. Prima
-                #    sparivano - erano gia' state tolte - e per giunta il
-                #    diario si chiudeva, quindi di tutto quello che il
-                #    programma faceva dopo non restava traccia.
-                coda[:0] = pezzo
-                if len(coda) > MAX_CODA:
-                    del coda[:len(coda) - MAX_CODA]   # le piu' vecchie cedono
-                continue
-            if esito is False:
-                return              # spento dal pannello: si smette davvero
+            while coda and not stato['spento']:
+                pezzo = list(coda[:500])
+                try:
+                    esito = _parla(serial, pezzo)
+                except Exception:
+                    esito = None
+                if esito is None:
+                    return
+                del coda[:len(pezzo)]
+                if esito is False:
+                    stato['spento'] = True
+                    coda[:] = []
+        finally:
+            lucchetto.release()
 
-    threading.Thread(target=gira, daemon=True, name="Diario025").start()
+    if _versione_5312():
+        apri_bocca()
+        try:
+            segui_il_file()
+        except Exception:
+            pass
+    if not _versione_5312():
+        def gira():
+            apri_bocca()
+            while True:
+                time.sleep(20)
+                try:
+                    segui_il_file()
+                except Exception:
+                    pass
+                if not coda:
+                    continue
+                pezzo, coda[:] = list(coda), []
+                try:
+                    esito = _parla(serial, pezzo)
+                except Exception:
+                    esito = None
+                if esito is None:
+                    # ⛔ Non ci sono riuscito: le righe NON si buttano. Tornano
+                    #    in testa alla coda e si riprova al giro dopo. Prima
+                    #    sparivano - erano gia' state tolte - e per giunta il
+                    #    diario si chiudeva, quindi di tutto quello che il
+                    #    programma faceva dopo non restava traccia.
+                    coda[:0] = pezzo
+                    if len(coda) > MAX_CODA:
+                        del coda[:len(coda) - MAX_CODA]   # le piu' vecchie cedono
+                    continue
+                if esito is False:
+                    return              # spento dal pannello: si smette davvero
+        threading.Thread(target=gira, daemon=True, name="Diario025").start()
+        return
+    sys._kd_diario = consegna
+
 
 
 def apply():
