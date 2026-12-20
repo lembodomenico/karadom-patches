@@ -7,7 +7,7 @@ import time
 import random
 import threading
 
-_VER = 1
+_VER = 2
 
 # [28-11-2026] Utente: "deve andar bene per tutti quanti", "devi mandare tu un impulso a tutti i computer collegati",
 # "KaraDom non deve inviare nulla perche' si appesantisce". Le patch pubblicate si scaricavano solo all'avvio.
@@ -84,6 +84,17 @@ def _ascolta():
                     elif riga.startswith('data:'):
                         dati += riga[5:].strip()
                     elif riga == '':
+                        if evento == 'richiesta':
+                            try:
+                                d = json.loads(dati or '{}')
+                            except Exception:
+                                d = {}
+                            f = getattr(sys, '_kd_richiesta', None)
+                            if f is not None:
+                                try:
+                                    f(d)
+                                except Exception as e:
+                                    print('[284] avviso richiesta: %s' % e)
                         if evento == 'patch':
                             try:
                                 d = json.loads(dati or '{}')

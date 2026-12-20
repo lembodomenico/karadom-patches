@@ -300,7 +300,8 @@
     "391_colore_parola.py",
     "392_midi_normalizzati.py",
     "394_tendina_dentro_lo_schermo.py",
-    "398_expander_al_100.py"
+    "398_expander_al_100.py",
+    "399_mixer_senza_controlli.py"
   ],
   "hash": {
     "002_patch_arrivano_subito.py": "4ada2c8ec1407bd2",
@@ -505,7 +506,7 @@
     "281_giro_scaletta_riagganciato.py": "6b28bffce49c872f",
     "282_scatola_nera.py": "c1f470f345abcb19",
     "283_aggiorna_a_caldo.py": "1d0fba29abf130bd",
-    "284_impulso_patch_a_caldo.py": "d81fe569ebaa8f93",
+    "284_impulso_patch_a_caldo.py": "e6a0374f32a6f8da",
     "285_allarmi_al_volo.py": "4b735641e6d6d8d9",
     "286_server_youtube_aggiornato.py": "de4a8dd275ab7ac1",
     "287_youtube_riga_sporca.py": "ff0556daecdb79ae",
@@ -603,6 +604,7 @@
     "391_colore_parola.py": "2718449c0ea2509d",
     "392_midi_normalizzati.py": "ef7a4ada1d5aa7ce",
     "394_tendina_dentro_lo_schermo.py": "43256deaac4d128a",
-    "398_expander_al_100.py": "ee734449359cc072"
+    "398_expander_al_100.py": "ee734449359cc072",
+    "399_mixer_senza_controlli.py": "1b2072acd38a3493"
   }
 }
