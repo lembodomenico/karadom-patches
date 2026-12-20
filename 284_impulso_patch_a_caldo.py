@@ -7,6 +7,7 @@ import time
 import random
 import threading
 
+A_CALDO = True
 _VER = 2
 
 # [28-11-2026] Utente: "deve andar bene per tutti quanti", "devi mandare tu un impulso a tutti i computer collegati",

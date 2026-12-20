@@ -1,5 +1,5 @@
 A_CALDO = True
-_VER = 4
+_VER = 5
 
 import sys
 
@@ -69,7 +69,7 @@ def apply():
     def after(self, ms, func=None, *args):
         if func is not None and getattr(func, '__name__', '') == '_sync_poll_mixer':
             return 'after#399'
-        if func is not None and getattr(func, '__name__', '') == 'check_remote_requests':
+        if func is not None and getattr(func, '__name__', '') == 'check_remote_requests' and getattr(sys, '_v284', 0) >= 2:
             if _STATO['richieste'] is not None:
                 return 'after#399'
             try:
