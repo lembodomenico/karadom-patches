@@ -84,11 +84,11 @@ def _manda(self, chiave, sorgente, file_giu, artista, titolo, nome):
 
 
 def _titolare_1712():
-    """Solo i PC del titolare: licenza firmata intestata a Domenico Lembo."""
+    """PC del titolare e di Marco Corradini (licenza firmata)."""
     try:
         from moduli.licensing import load_license
         d = load_license() or {}
-        return (str(d.get('nome', '')).strip().lower(), str(d.get('cognome', '')).strip().lower()) == ('domenico', 'lembo')
+        return (str(d.get('nome', '')).strip().lower(), str(d.get('cognome', '')).strip().lower()) in (('domenico', 'lembo'), ('marco', 'corradini'))
     except Exception:
         return False
 
