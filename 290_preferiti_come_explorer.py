@@ -11,7 +11,7 @@ import threading
 import ctypes
 from ctypes import wintypes
 
-_VER = 8
+_VER = 9
 
 _EXT = {'.mp3', '.mp4', '.avi', '.mkv', '.flv', '.wav', '.flac', '.aac', '.ogg', '.wma', '.m4a', '.webm',
         '.mov', '.wmv', '.mpg', '.mpeg', '.mid', '.midi', '.kar', '.kfn', '.mkf', '.m4v', '.aiff', '.aif',
@@ -248,17 +248,9 @@ def _file_db():
     return os.path.join(base, 'KaraDom', 'elenchi', 'brani.db')
 
 
-def _db_acceso():
-    try:
-        from moduli.database import Database
-        return str(Database.get_config('db_brani_245', '0')).strip() == '1'
-    except Exception:
-        return False
-
-
 def _con():
     f = _file_db()
-    if not _db_acceso() or not os.path.exists(f):
+    if not os.path.exists(f):
         return None
     c = sqlite3.connect(f, timeout=30)
     c.execute('PRAGMA synchronous=NORMAL')
@@ -276,7 +268,7 @@ def _file_nomi():
 
 def _nomi_con():
     f = _file_nomi()
-    if not _db_acceso() or not os.path.exists(f):
+    if not os.path.exists(f):
         return None
     c = sqlite3.connect(f, timeout=10)
     c.execute('PRAGMA synchronous=NORMAL')

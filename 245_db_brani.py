@@ -5,7 +5,7 @@ import sqlite3
 import threading
 import time
 
-_VER = 4
+_VER = 5
 
 # [25-10-2026] Utente: "basta che la prima volta che ci si posiziona legga il disco e copi tutto sul db, poi usa
 # quello" + "non e' unico per tutti ma ognuno per se'... comincia con me".
@@ -167,93 +167,12 @@ def _in_sottofondo(cartella, brani, cosa):
 
 # ---------------------------------------------------------------- l'aggancio --
 
-def _accesa():
-    try:
-        from moduli.database import Database
-        return str(Database.get_config('db_brani_245', '0')).strip() == '1'
-    except Exception:
-        return False
-
-
-def _licenziato():
-    try:
-        from moduli import licensing as LI
-        d = LI.load_license()
-        return bool(d) and bool(LI._license_signature_valid(d))
-    except Exception:
-        return False
-
-
-def _riquadro(win, notebook):
-    if not _licenziato():
-        return
-    import tkinter as tk
-    import moduli.opzioni as O
-    S = getattr(O, 'S', lambda v: v)
-    F = getattr(O, 'F', lambda *a: a)
-    tab = notebook.nametowidget(notebook.tabs()[-1])
-    for c in tab.winfo_children():
-        if getattr(c, '_d245', False):
-            return
-    FONDO = '#252540'
-    try:
-        from moduli.i18n import _ as _t
-    except Exception:
-        _t = lambda x: x
-    tk.Label(tab, text=_t("DATABASE DEI BRANI"), bg='#1f1f1f', fg='#00aaff',
-             font=F('Arial', 14, 'bold')).pack(pady=(S(25), S(8)))
-    c = tk.Frame(tab, bg=FONDO, relief='flat', bd=1)
-    c._d245 = True
-    c.pack(fill='x', padx=S(40), pady=S(10))
-    k = tk.Frame(c, bg=FONDO)
-    k.pack(fill='x', padx=S(18), pady=S(14))
-    var = tk.IntVar(value=1 if _accesa() else 0)
-
-    def casella():
-        try:
-            from moduli.database import Database
-            Database.set_config('db_brani_245', '1' if var.get() else '0')
-        except Exception as e:
-            _log('impostazione: %s' % e)
-    tk.Checkbutton(k, text=_t("Usa il database dei brani (preferiti molto grandi)"), variable=var,
-                   command=casella, bg=FONDO, fg='white', selectcolor='#1a1a1a', activebackground=FONDO,
-                   activeforeground='white', font=F('Arial', 11, 'bold'), anchor='w').pack(fill='x')
-    tk.Label(k, text=_t("Vale dal prossimo avvio di KaraDom."), bg=FONDO, fg='#cccccc',
-             font=F('Arial', 10), anchor='w').pack(fill='x', pady=(S(4), 0))
-
-
-def _casella_nelle_impostazioni():
-    try:
-        import moduli.opzioni as O
-        OW = O.OpzioniWindow
-    except Exception as e:
-        _log('impostazioni: %s' % e)
-        return
-    if getattr(OW, '_d245_gen', None) is not None:
-        return
-    gen0 = OW.create_tab_generale
-    OW._d245_gen = gen0
-
-    def create_tab_generale(self, notebook, *a, **k):
-        r = gen0(self, notebook, *a, **k)
-        try:
-            _riquadro(self, notebook)
-        except Exception as e:
-            _log('riquadro impostazioni: %s' % e)
-        return r
-    OW.create_tab_generale = create_tab_generale
-
-
 def apply():
     if not _titolare():
         return False
     if _spenta():
         _log('spenta (patch_245=0)')
         return False
-    _casella_nelle_impostazioni()
-    if not _licenziato() or not _accesa():
-        _log('database dei brani spento dalle impostazioni')
-        return True
     try:
         import moduli.libreria as lib
         _db()
