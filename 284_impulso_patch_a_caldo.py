@@ -8,7 +8,7 @@ import random
 import threading
 
 A_CALDO = True
-_VER = 3
+_VER = 4
 
 # [28-11-2026] Utente: "deve andar bene per tutti quanti", "devi mandare tu un impulso a tutti i computer collegati",
 # "KaraDom non deve inviare nulla perche' si appesantisce". Le patch pubblicate si scaricavano solo all'avvio.
@@ -66,7 +66,7 @@ def _ascolta():
     import urllib.request
     import urllib.parse
     pc, V = _chi()
-    url = _URL + '?' + urllib.parse.urlencode({'pc': pc, 'v': V})
+    url = _URL + '?' + urllib.parse.urlencode({'pc': pc, 'v': V, 'l': _VER})
     attesa = 5.0
     fatti = set()
     while True:
